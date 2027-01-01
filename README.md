@@ -1,139 +1,174 @@
-# Nexus Patrol
+<div align="center">
+
+<img src="docs/social-banner.png" alt="Nexus Patrol — Your VPS Is Under Attack. Know First. Recover Safe." width="100%" />
+
+<br />
 
 [![CI & Privacy Audit](https://github.com/nexusvantagelabs/nexus-patrol/actions/workflows/ci.yml/badge.svg)](https://github.com/nexusvantagelabs/nexus-patrol/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
+[![Dependencies](https://img.shields.io/badge/Dependencies-3_packages-34d399.svg)](requirements.txt)
+[![Try Demo](https://img.shields.io/badge/Demo-60s_No_Root-0ea5e9.svg)](#-try-it-in-60-seconds-no-root-required)
 
-**Sleep better knowing your VPS is protected, backed up, and healthy.**
+**Sleep better knowing your VPS is watched, hardened, backed up off-site, and recoverable without overwriting live files.**
 
-Nexus Patrol is a lightweight, privilege-separated VPS operations, backup resilience, and intrusion-response console. Built with FastAPI + vanilla HTML/CSS/JS (only 3 Python dependencies: `fastapi`, `uvicorn`, `psutil` — zero Node build step, minimal RAM footprint).
+[Try the 60s Demo](#-try-it-in-60-seconds-no-root-required) · [Why Security Changed in the AI Era](#-why-nexus-patrol-matters-in-the-era-of-ai-threats) · [Provider vs. 3-2-1 Backups](#-why-you-cant-rely-only-on-your-vps-providers-backups) · [Screenshots](#-tour-the-console) · [Creator Kit](docs/CREATOR_KIT.md)
 
----
-
-## Preview
-
-### Overview & Live Telemetry
-![Nexus Patrol Overview](docs/screenshots/overview.png)
-
-### Threat & Intrusion Defense (CrowdSec + SSH Campaigns + Anti-Lockout Bans)
-![Nexus Patrol Threats](docs/screenshots/threats.png)
-
-### Security Updates & CVE Triage (CISA KEV + Ubuntu USN)
-![Nexus Patrol Security Updates](docs/screenshots/updates.png)
-
-> All screenshots above are captured using built-in `--demo` mode with synthetic RFC 5737 data.
+</div>
 
 ---
 
-## Key Features
+## Why Nexus Patrol Matters in the Era of AI Threats
 
-* **Live Telemetry & 48h History:** Real-time CPU, memory, swap, disk allocation, network throughput, and top processes backed by a lightweight local SQLite store (`telemetry.db`).
-* **Fleet & Services:** Monitors configurable `systemd` units and Docker containers grouped by stack, with health-check status.
-* **Threat & Intrusion Response:**
-  * Live **CrowdSec** active bans & alert log + **Fail2Ban** jail status.
-  * Persistent 90-day SQLite SSH failed-attempt ledger with **Distributed Brute-Force / Coordinated Campaign** detection (`/24` & IPv6 `/32` bursts).
-  * Nginx web exploit probe detector (`/.env`, `wp-login`, `phpunit`, RCE patterns).
-  * One-click **Ban IP / Ban Subnet / Unban** with built-in **anti-lockout guards** (blocks banning loopback, RFC1918, Tailscale CGNAT, detected host IPs, active client IP, and recent accepted SSH owner IPs).
-* **Security Updates & CVE Triage:** Live `apt list --upgradable`, reboot-required detection, **CISA KEV** + **Ubuntu USN** advisory feeds, plain-English per-package risk explanations, and safe non-interactive `apt-get upgrade`.
-* **Restic Backups & Safe Staged Restore:** Tracks local and off-site (`rclone`) Restic repositories, snapshot history, quota caps, and non-destructive **Stage Restore** to `/var/backups/restore-staging/` (never overwrites live files).
-* **Alerts Center & Plain-English Advisor:** Turns raw signals into actionable cards with meaning, pros/cons, and risk-if-ignored.
-* **Crons & Timers:** Unified view of user crontabs, `/etc/cron.d`, periodic jobs, and `systemd` timers with upcoming schedule distribution.
-* **3 Themes + Operator Handbook:** Slate (default), Dark, and Light themes with responsive desktop/tablet/mobile layouts.
+A brand-new public VPS gets scanned within **minutes** of coming online. That used to mean noisy, dumb bot scripts guessing `admin/123456`. **Not anymore.**
 
----
+Today, automated and AI-assisted attackers:
 
-## Security & Privilege Separation
+* **Probe continuously across distributed subnets** — rotating `/24` ranges and IPv6 blocks to evade naive single-IP rate limits.
+* **Weaponize fresh CVEs in hours, not weeks** — firing exploit payloads at `/.env`, `wp-login.php`, PHP runtimes, reverse proxies, and Docker edges the moment a notice drops.
+* **Hunt for misconfigurations and forgotten dashboards** — especially heavy admin panels accidentally bound to `0.0.0.0` or running with full `root` credentials.
 
-Nexus Patrol is designed to **never** expose root credentials to the web process or listen on the public internet by default:
+Most solo builders, indie hackers, and small teams are stuck between two bad choices:
 
-1. **Private Network Binding Only:** `app/runner.py` binds strictly to `127.0.0.1:8090` and your detected Tailscale IPv4 address (never `0.0.0.0`).
-2. **Unprivileged Web Process:** `vps-dashboard.service` runs as a non-root user with `ProtectSystem=strict` and `PrivateTmp=true`. It cannot read `/root/.config/rclone`, Restic passwords, or host secrets.
-3. **Root Collector Timer:** A separate `vps-dashboard-collect.timer` (every 5 minutes) collects non-secret, redacted metadata and writes an atomic `/var/lib/vps-dashboard/status.json`.
-4. **Allowlisted Action Bridge:** Privileged triggers (refresh, manual backup, staged restore, APT update, CrowdSec ban) pass through `/usr/local/sbin/vps-dashboard-action` with a narrow `sudoers` rule that accepts **only** fixed action tokens and dispatches static `systemd` units in PID 1's clean mount namespace.
-5. **Strong Session Auth:** Salted PBKDF2-HMAC-SHA256 (`200,000` iterations) stored in mode-`0600` `.auth.json`, signed `HttpOnly` `SameSite=Lax` cookies, and per-IP brute-force rate limiting.
+1. **Fly blind over SSH** — hoping nothing broke, no disk filled up, no SSL expired, and no silent brute-force campaign is chewing on your server.
+2. **Install a heavy control panel** — pulling in gigabytes of containers, Node build chains, and a web server with root access to everything.
 
-See [SECURITY.md](SECURITY.md) for the full threat model and reporting policy.
+**Nexus Patrol is the third option.** It is a razor-light, privilege-separated VPS command center (`fastapi`, `uvicorn`, `psutil` — **literally 3 Python dependencies**, zero Node build step) built so you can **see threats early, patch what matters first, and recover safely even on your worst day.**
 
 ---
 
-## Requirements
+## Try It in 60 Seconds (No Root Required)
 
-* **OS:** Ubuntu 22.04+ / Debian 12+ with `systemd`
-* **Python:** 3.10+ (`python3-venv`)
-* **Optional integrations** (gracefully skipped if not installed):
-  * `tailscale` (for automatic Tailnet binding)
-  * `docker` (for container fleet view)
-  * `crowdsec` / `fail2ban` (for intrusion telemetry & one-click bans)
-  * `restic` + `rclone` (for local & off-site backup vaults and staged restores)
-  * `nginx` (for web exploit probe parsing)
-
----
-
-## Try Demo Mode (No Root Required)
-
-Preview the full interface locally with synthetic data (no real host files touched):
+Want to see the entire UI on your laptop — or record it for a video/article without risking your real server? Run `--demo` mode with 100% synthetic RFC 5737 data:
 
 ```bash
 git clone https://github.com/nexusvantagelabs/nexus-patrol.git
 cd nexus-patrol
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m app.runner --demo
-# Open http://127.0.0.1:8090
 ```
+
+Open **http://127.0.0.1:8090** — zero root required, zero real host files touched, zero chance of leaking IPs or secrets.
 
 ---
 
-## Quickstart (Production VPS)
+## Tour the Console
+
+### Executive Overview — Operational Readiness at a Glance
+One 100-point composite score across compute, disk headroom, fleet health, local vault, off-site vault, and SSL freshness — with live telemetry trends.
+
+![Nexus Patrol Overview](docs/screenshots/overview.png)
+
+### Threat & Intrusion Defense — Stop Attacks Without Locking Yourself Out
+Live **CrowdSec** bans & alerts, **Fail2Ban** jails, a 90-day SQLite SSH failed-attempt ledger, **distributed `/24` campaign detection**, Nginx exploit probe tracking, and one-click **Ban IP / Ban Subnet** guarded by automatic anti-lockout rules.
+
+![Nexus Patrol Threat & Intrusion](docs/screenshots/threats.png)
+
+### Alerts Center — Plain-English Risk Advice (No Cryptic Log Jargon)
+Every alert tells you **what it means**, the **recommended action**, **pros & trade-offs**, and the **risk if ignored** — turning raw server telemetry into clear decisions.
+
+![Nexus Patrol Alerts Center](docs/screenshots/alerts.png)
+
+### Security Updates & CVE Triage — Patch What Actually Matters
+Cross-references live `apt list --upgradable` against **CISA Known Exploited Vulnerabilities (KEV)** and **Ubuntu Security Notices (USN)**, highlights critical stack packages, explains unpatched impact in plain English, and triggers safe non-interactive updates.
+
+![Nexus Patrol Security Updates](docs/screenshots/updates.png)
+
+---
+
+## Why You Can't Rely Only on Your VPS Provider's Backups
+
+Most developers check the *"Enable Automated Backups (+20%/mo)"* box at their VPS provider and assume they're safe. **Until the day they aren't.**
+
+Provider snapshots are great for a quick *"oops, my upgrade broke Ubuntu"* moment — **but they are NOT a disaster recovery strategy.** If your hosting account gets suspended, compromised, hit by a billing glitch, or suffers a datacenter outage, **your backups live inside the exact same blast radius as your server.**
+
+Nexus Patrol treats backups as **independent, encrypted, provider-agnostic resilience** using `restic` + `rclone`:
+
+| Feature | Typical VPS Provider Backups | Nexus Patrol (`restic` + `rclone` 3-2-1) |
+| :--- | :--- | :--- |
+| **Lives outside your VPS provider?** | ❌ Same provider & account (single point of failure) | ✅ Encrypted off-site vault you own (Google Drive, S3, B2, etc.) |
+| **Survives account lock / billing issue?** | ❌ No — locked out of server *and* backups | ✅ Yes — restore straight to a brand-new provider |
+| **End-to-end encrypted with your key?** | ⚠️ Provider controls storage at rest | ✅ Yes — client-side encrypted by `restic` before upload |
+| **Deduplicated & incremental?** | ❌ Usually full VM images / capped slots | ✅ Content-addressed chunks — daily snapshots cost megabytes |
+| **Restore a single file safely?** | ❌ Often full-disk rollback (overwrites everything!) | ✅ **Stage Restore** to `/var/backups/restore-staging/` — never overwrites live files |
+| **Local + off-site dual-tier?** | ❌ Usually one location | ✅ Fast local vault + off-site cloud vault + quota safety cap |
+| **Portable across providers?** | ❌ Locked to provider's proprietary format | ✅ Open `restic` format — works anywhere Linux runs |
+| **Monthly cost** | Often +20% of VPS bill forever | Free open-source + storage you already own |
+
+> **Golden rule of recovery:** A backup you don't independently control — and can't inspect without overwriting production — is just a wish.
+
+### Backup Option 1: Local Vault (Fast On-Disk Rollbacks)
+Encrypted, deduplicated on-disk `restic` snapshots for instant minute-level rollbacks, retention policy visualization, and local archive tracking.
+
+![Nexus Patrol Local Vault](docs/screenshots/backup-local.png)
+
+### Backup Option 2: Off-Site Cloud Vault (Provider-Independent Safety Net)
+Monitors your `rclone`-backed off-site `restic` vault with hard quota safety caps, dedicated OAuth detection, object counts, and one-click manual sync (**Local**, **GDrive**, or **All**).
+
+![Nexus Patrol Google Drive Vault](docs/screenshots/backup-gdrive.png)
+
+### Safe Staged Recovery & Live Logs (Zero Live Overwrites)
+Every restore extracts strictly into `/var/backups/restore-staging/<source>-<id>-<ts>/` with optional `--include` path filtering so you can diff, inspect, and copy back only what you need — **zero accidental nuking of production.**
+
+![Nexus Patrol Recovery & Logs](docs/screenshots/recovery.png)
+
+---
+
+## How Nexus Patrol Protects *Itself* (Privilege Separation)
+
+A server dashboard shouldn't become the weakest link on your server.
+
+```
+[Tailnet / Localhost ONLY]      (never binds to 0.0.0.0)
+         │
+         ▼
+[FastAPI Web Server]            (non-root user · ProtectSystem=strict · PrivateTmp=true)
+         │                       • Cannot read /root/.config/rclone or restic password
+         │                       • PBKDF2-HMAC-SHA256 (200k iters) + signed HttpOnly cookie
+         ▼
+[Allowlisted Action Bridge]     (/usr/local/sbin/vps-dashboard-action · fixed tokens only)
+         │                       • Narrow sudoers rule — zero arbitrary shell execution
+         ▼
+[Static Systemd Root Workers]   (5m status collector · backup · staged restore · CrowdSec ban)
+```
+
+Read the full threat model in [SECURITY.md](SECURITY.md).
+
+---
+
+## Production Quickstart (Ubuntu / Debian)
 
 ```bash
 git clone https://github.com/nexusvantagelabs/nexus-patrol.git
 cd nexus-patrol
 cp config.example.json config.json
-# Edit config.json to list your services, Docker stacks, and backup paths
-nano config.json
+nano config.json   # Customize monitored services, Docker stacks & backup paths
 
-# Run the installer (creates .venv, systemd units, sudoers bridge, and admin login)
+# Creates .venv, systemd units, narrow sudoers bridge, and prompts for admin login
 sudo bash install.sh
 ```
 
-After installation, access Nexus Patrol at:
+Access Nexus Patrol privately at:
 * **Localhost:** `http://127.0.0.1:8090`
 * **Tailscale:** `http://<your-tailscale-ip>:8090`
 
-### Managing Credentials
-
-To create or reset the admin password at any time:
-
+Reset or rotate the admin password anytime:
 ```bash
 .venv/bin/python -m app.auth
 ```
 
----
-
-## Configuration (`config.json`)
-
-`config.json` is gitignored so your server-specific services and paths stay private. Start from `config.example.json`:
-
-* `services`: List of `systemd` units to monitor (`core`, `security`, `app`, `optional`).
-* `docker_stacks`: Substring matchers to group Docker containers into logical stacks.
-* `local_backup_dirs`: Local directories scanned for archive files.
-* `protected_ips`: Extra IPv4/IPv6 addresses or CIDRs to protect from CrowdSec bans (local interface IPs, RFC1918, and Tailscale CGNAT are always protected automatically).
-* `notifications`: Optional paths to local `whatsapp_bin` / `telegram_bin` dispatchers for OTP login or CLI escalation.
-
-### Environment Variables
-
-| Variable | Default | Description |
-| :--- | :--- | :--- |
-| `VPS_DASHBOARD_PORT` | `8090` | Listening port |
-| `VPS_DASHBOARD_BIND_HOSTS` | *(auto: 127.0.0.1 + Tailscale)* | Comma-separated bind IPs (`0.0.0.0` is always rejected) |
-| `NEXUS_PATROL_CONFIG` | `./config.json` | Path to configuration file |
-| `NEXUS_PATROL_PROTECTED_IPS` | *(empty)* | Extra comma-separated IPs/CIDRs protected from bans |
+### Optional Integrations (Gracefully Skipped If Missing)
+* **Tailscale** — automatic private Tailnet binding
+* **Docker** — container fleet grouping & health status
+* **CrowdSec / Fail2Ban** — live bans, alert logs & guarded containment
+* **Restic + Rclone** — dual-tier local & off-site backups + staged restores
+* **Nginx** — web exploit probe detection
 
 ---
 
 ## CLI (`vps-ops-cli`)
 
-The installer places `vps-ops-cli` in `/usr/local/bin/vps-ops-cli` for scripted checks and incident response:
+Automate checks or emergency containment straight from SSH or cron:
 
 ```bash
 vps-ops-cli status
@@ -145,6 +180,52 @@ vps-ops-cli unban 203.0.113.42
 
 ---
 
+## Configuration & Environment
+
+`config.json` is gitignored so your real server topology stays private. Start from `config.example.json`:
+
+| Field / Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `services` | core/security list | `systemd` units to monitor |
+| `docker_stacks` | db/cache/ingress | Substring rules to group Docker containers |
+| `local_backup_dirs` | `/var/backups` | Local archive directories to scan |
+| `protected_ips` | `[]` | Extra IPs/CIDRs blocked from bans (host, LAN & Tailscale auto-protected) |
+| `VPS_DASHBOARD_PORT` | `8090` | Listening port |
+| `VPS_DASHBOARD_BIND_HOSTS` | auto (`127.0.0.1` + Tailscale) | Explicit bind IPs (`0.0.0.0` is always rejected) |
+| `NEXUS_PATROL_CONFIG` | `./config.json` | Custom config path |
+
+---
+
+## For Content Creators & Reviewers
+
+Making a video, thread, newsletter, or blog post on self-hosting, DevSecOps, or AI-era VPS security?
+
+We put together a ready-to-use **[Creator & Showcase Kit](docs/CREATOR_KIT.md)** with:
+* A 60-second safe screen-recording setup (`--demo` mode — zero real IPs!)
+* Ready-made YouTube titles, 60s Short/Reel scripts, and social thread templates
+* Free-to-reuse banner (`docs/social-banner.png`) and high-res screenshots (`docs/screenshots/*.png`)
+
+---
+
+## Roadmap
+
+* [ ] Proactive Telegram/WhatsApp alerts (stale backup, disk >85%, SSL <14d, service down)
+* [ ] Scheduled monthly `restic check --read-data-subset=5%` verification badge
+* [ ] Snapshot file browser (`restic ls`) before staging a restore
+* [ ] Public endpoint HTTP uptime probes with latency sparklines
+* [ ] One-click Fail2Ban unban parity alongside CrowdSec
+* [ ] Exportable HTML/PDF security posture audit report
+
+Have an idea or want to contribute? Check [CONTRIBUTING.md](CONTRIBUTING.md) or open an issue!
+
+---
+
 ## License
 
-Copyright © 2027 Nexus Vantage Labs. Licensed under the [Apache License 2.0](LICENSE).
+Copyright © 2027 **Nexus Vantage Labs**. Licensed under the [Apache License 2.0](LICENSE).
+
+<div align="center">
+
+**If Nexus Patrol helps you sleep better about your servers, give it a ⭐ on GitHub — it helps more solo builders discover safe, bloat-free VPS ops.**
+
+</div>

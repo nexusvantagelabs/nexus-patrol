@@ -1,0 +1,38 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in Nexus Patrol
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! **Please scrub all real IPs, hostnames, domains, and secrets before submitting.**
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear summary of the issue.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Run ...
+        2. Click ...
+        3. See error
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: OS & Python version
+      placeholder: Ubuntu 24.04, Python 3.12
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized logs / error output
+      render: shell

@@ -150,11 +150,12 @@ def demo_snapshot() -> dict[str, Any]:
     now = datetime.now(timezone.utc)
     now_iso = now.isoformat()
     snaps = []
-    for i in range(6):
+    short_ids = ["f7e2a91c", "d4b8103e", "9c15f47a", "7a62e0b9", "5e31c8d2", "3b90a4f6"]
+    for i, sid in enumerate(short_ids):
         t = now - timedelta(days=i, hours=3)
         snaps.append({
-            "short_id": f"a8f4c{9 - i}1{i}",
-            "id": f"a8f4c{9 - i}1{i}" + "0" * 56,
+            "short_id": sid,
+            "id": f"{sid}4a9d2e7c1b80f356",
             "time": t.isoformat(),
             "hostname": "vps-prod-01",
             "paths": ["/home", "/opt", "/var/www", "/etc"],
@@ -187,22 +188,35 @@ def demo_snapshot() -> dict[str, Any]:
             "snapshot_count": len(snaps),
             "size_bytes": int(28.4 * 1024**3),
             "latest_time": snaps[0]["time"],
+            "latest_snapshot": snaps[0]["time"],
+            "lock_count": 0,
             "snapshots": snaps,
         },
         "gdrive_restic": {
             "ok": True,
+            "exists": True,
+            "initialized": True,
             "remote_configured": True,
             "private_client_id": True,
             "repo": "rclone:gdrive:restic",
             "snapshot_count": len(snaps),
             "used_bytes": int(31.2 * 1024**3),
             "cap_bytes": 900 * 1024**3,
+            "quota_total_bytes": 5 * 1024**4,
+            "quota_free_bytes": int(4.82 * 1024**4),
+            "quota_used_bytes": int(0.18 * 1024**4),
+            "quota_other_bytes": int(0.15 * 1024**4),
+            "object_count": 2847,
+            "checked_at": (now - timedelta(minutes=8)).isoformat(),
             "latest_time": snaps[0]["time"],
+            "latest_snapshot": snaps[0]["time"],
             "snapshots": snaps,
             "notices": [],
         },
         "backup_log": {
             "exists": True,
+            "size_bytes": 48210,
+            "updated_at": (now - timedelta(hours=6)).isoformat(),
             "status": "ok",
             "running": False,
             "last_started_at": (now - timedelta(hours=6, minutes=4)).strftime("%Y-%m-%d %H:%M:%S"),
@@ -220,8 +234,20 @@ def demo_snapshot() -> dict[str, Any]:
         "restore_status": {
             "running": False,
             "staging_dir": "/var/backups/restore-staging",
-            "staged": [],
-            "log_lines": [],
+            "staged": [
+                {
+                    "name": f"local-{snaps[0]['short_id']}-{(now - timedelta(hours=2)).strftime('%Y%m%d-%H%M%S')}",
+                    "path": f"/var/backups/restore-staging/local-{snaps[0]['short_id']}-{(now - timedelta(hours=2)).strftime('%Y%m%d-%H%M%S')}",
+                    "created_at": (now - timedelta(hours=2)).isoformat(),
+                    "size_bytes": int(148 * 1024**2),
+                },
+            ],
+            "log_lines": [
+                f"[{(now - timedelta(hours=2)).strftime('%Y-%m-%d %H:%M:%S')}] === Starting STAGED RESTORE (local, snapshot={snaps[0]['short_id']}) ===",
+                f"[{(now - timedelta(hours=2)).strftime('%Y-%m-%d %H:%M:%S')}] Include filter: /etc/nginx",
+                f"[{(now - timedelta(hours=2)).strftime('%Y-%m-%d %H:%M:%S')}] STAGED RESTORE finished successfully (never overwrites live files).",
+                f"[{(now - timedelta(hours=2)).strftime('%Y-%m-%d %H:%M:%S')}] === Staged restore completed ===",
+            ],
         },
         "ssl_certs": [
             {"domain": "app.example.com", "issuer": "Let's Encrypt E5", "not_after": (now + timedelta(days=64)).isoformat(), "days_left": 64, "status": "ok"},
