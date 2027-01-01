@@ -23,6 +23,14 @@ LOCK_FILE = Path("/run/vps-restore.lock")
 
 LOCAL_REPO = "/var/backups/restic"
 GDRIVE_REPO = "rclone:gdrive:restic"
+CFG_FILE = Path("/etc/vps-dashboard/config.json")
+if CFG_FILE.exists():
+    try:
+        _bcfg = (json.loads(CFG_FILE.read_text(encoding="utf-8")).get("backup") or {})
+        LOCAL_REPO = str(_bcfg.get("local_repo") or LOCAL_REPO).strip()
+        GDRIVE_REPO = str(_bcfg.get("remote_repo") or GDRIVE_REPO).strip()
+    except Exception:
+        pass
 RESTIC_PASSWORD_FILE = "/root/.config/restic/password"
 RCLONE_CONFIG = "/root/.config/rclone/rclone.conf"
 

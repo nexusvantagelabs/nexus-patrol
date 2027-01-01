@@ -128,7 +128,7 @@ Monitors your `rclone`-backed off-site `restic` vault with hard quota safety cap
 
 ![Nexus Patrol Google Drive Vault](docs/screenshots/backup-gdrive.png)
 
-> 📘 **Step-by-step setup:** Follow **[Google Drive Off-Site Backup Setup (`docs/GDRIVE_SETUP.md`)](docs/GDRIVE_SETUP.md)** to create your own private Google Cloud OAuth `client_id`, configure `rclone` + `restic`, schedule daily backups, and test a safe staged restore.
+> 📘 **Works with 70+ cloud providers:** Google Drive, Backblaze B2, Cloudflare R2, AWS S3, Wasabi, Hetzner Storage Box (SFTP), OneDrive, Dropbox, and more via `rclone`. Follow **[docs/GDRIVE_SETUP.md](docs/GDRIVE_SETUP.md)** for Google Drive (including private OAuth `client_id`) and copy-paste examples for other providers.
 
 ### Safe Staged Recovery & Live Logs (Zero Live Overwrites)
 Every restore extracts strictly into `/var/backups/restore-staging/<source>-<id>-<ts>/` with optional `--include` path filtering so you can diff, inspect, and copy back only what you need — **zero accidental nuking of production.**

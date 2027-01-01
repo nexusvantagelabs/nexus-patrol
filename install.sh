@@ -37,12 +37,15 @@ else
 fi
 
 echo "=== [3/7] Installing root-owned collector & allowlisted action helper ==="
-mkdir -p /usr/local/lib/vps-dashboard /var/lib/vps-dashboard \
+mkdir -p /usr/local/lib/vps-dashboard /var/lib/vps-dashboard /etc/vps-dashboard \
          /var/lib/vps-dashboard/ban-requests /var/lib/vps-dashboard/restore-requests
-chown root:root /usr/local/lib/vps-dashboard /var/lib/vps-dashboard
+chown root:root /usr/local/lib/vps-dashboard /var/lib/vps-dashboard /etc/vps-dashboard
 chown "root:${APP_GROUP}" /var/lib/vps-dashboard/ban-requests /var/lib/vps-dashboard/restore-requests
-chmod 0755 /usr/local/lib/vps-dashboard /var/lib/vps-dashboard
+chmod 0755 /usr/local/lib/vps-dashboard /var/lib/vps-dashboard /etc/vps-dashboard
 chmod 0770 /var/lib/vps-dashboard/ban-requests /var/lib/vps-dashboard/restore-requests
+if [ -f "$INSTALL_DIR/config.json" ]; then
+  install -o root -g root -m 0644 "$INSTALL_DIR/config.json" /etc/vps-dashboard/config.json
+fi
 
 if [ -n "$SHARED_BAN_GROUP" ]; then
   chown "root:${SHARED_BAN_GROUP}" /var/lib/vps-dashboard/ban-requests

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Targeted manual backup runner (local or gdrive only) sharing the exact repo,
-# lockfile, excludes, nice/ionice settings, log file, and 900 GiB cap as vps-backup.sh.
-# Leaves /usr/local/sbin/vps-backup.sh untouched.
+# Targeted manual backup runner (local or off-site remote only) sharing the exact
+# repo, lockfile, excludes, nice/ionice settings, log file, and quota cap.
+# Reads root-owned /etc/vps-dashboard/config.json so ANY rclone backend works
+# (Google Drive, S3, Cloudflare R2, Backblaze B2, Wasabi, Hetzner, SFTP, etc.).
 set -euo pipefail
 
 MODE="${1:-}"
@@ -9,11 +10,13 @@ export RCLONE_CONFIG="/root/.config/rclone/rclone.conf"
 export RESTIC_PASSWORD_FILE="/root/.config/restic/password"
 
 LOCAL_REPO="/var/backups/restic"
-GDRIVE_REPO="rclone:gdrive:restic"
+REMOTE_REPO="rclone:gdrive:restic"
+REMOTE_ROOT="gdrive:"
 EXCLUDES="/etc/restic/excludes.txt"
 LOG_FILE="/var/log/vps-backup.log"
 LOCK_FILE="/run/vps-backup.lock"
-MAX_GDRIVE_BYTES=$((900 * 1024 * 1024 * 1024))
+CAP_GIB=900
+CFG_FILE="/etc/vps-dashboard/config.json"
 
 CANDIDATE_PATHS=(
   /home
@@ -25,6 +28,30 @@ CANDIDATE_PATHS=(
   /var/lib/docker/volumes
 )
 
+if [ -f "$CFG_FILE" ]; then
+  eval "$(python3 - "$CFG_FILE" <<'PY'
+import json, shlex, sys
+try:
+    b = (json.load(open(sys.argv[1], encoding="utf-8")).get("backup") or {})
+    if b.get("local_repo"): print(f"LOCAL_REPO={shlex.quote(str(b['local_repo']))}")
+    if b.get("remote_repo"): print(f"REMOTE_REPO={shlex.quote(str(b['remote_repo']))}")
+    if b.get("remote_root"):
+        rr = str(b["remote_root"]).strip()
+        if rr and ":" not in rr: rr += ":"
+        print(f"REMOTE_ROOT={shlex.quote(rr)}")
+    if b.get("excludes_file"): print(f"EXCLUDES={shlex.quote(str(b['excludes_file']))}")
+    if b.get("remote_cap_gib"): print(f"CAP_GIB={int(b['remote_cap_gib'])}")
+    paths = [str(p) for p in (b.get("paths") or []) if str(p).startswith("/")]
+    if paths:
+        print("CANDIDATE_PATHS=(" + " ".join(shlex.quote(p) for p in paths) + ")")
+except Exception:
+    pass
+PY
+  )"
+fi
+
+MAX_REMOTE_BYTES=$((CAP_GIB * 1024 * 1024 * 1024))
+
 BACKUP_PATHS=()
 for p in "${CANDIDATE_PATHS[@]}"; do
   [ -e "$p" ] && BACKUP_PATHS+=("$p")
@@ -34,8 +61,8 @@ log() {
   echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" | tee -a "$LOG_FILE"
 }
 
-if [[ "$MODE" != "local" && "$MODE" != "gdrive" ]]; then
-  echo "Usage: $0 {local|gdrive}" >&2
+if [[ "$MODE" != "local" && "$MODE" != "gdrive" && "$MODE" != "remote" ]]; then
+  echo "Usage: $0 {local|gdrive|remote}" >&2
   exit 2
 fi
 
@@ -57,21 +84,21 @@ if [ "$MODE" = "local" ]; then
     "${BACKUP_PATHS[@]}" >> "$LOG_FILE" 2>&1
   log "LOCAL backup finished."
   log "=== VPS backup completed ==="
-elif [ "$MODE" = "gdrive" ]; then
-  log "=== Starting VPS backup (GOOGLE DRIVE only) ==="
-  GDRIVE_BYTES=$(rclone size gdrive: --json 2>/dev/null | python3 -c 'import sys,json; print(json.load(sys.stdin).get("bytes", 0))' || echo 0)
-  GDRIVE_GIB=$(awk "BEGIN {printf \"%.1f\", $GDRIVE_BYTES/1024/1024/1024}")
-  log "Current Google Drive backup folder size: ${GDRIVE_GIB} GiB (cap: 900.0 GiB)"
-  if [ "$GDRIVE_BYTES" -ge "$MAX_GDRIVE_BYTES" ]; then
-    log "WARNING: Google Drive backup reached >= 900 GiB cap. Skipping upload!"
+else
+  log "=== Starting VPS backup (OFF-SITE REMOTE only: $REMOTE_ROOT) ==="
+  REMOTE_BYTES=$(rclone size "$REMOTE_ROOT" --json 2>/dev/null | python3 -c 'import sys,json; print(json.load(sys.stdin).get("bytes", 0))' || echo 0)
+  REMOTE_GIB=$(awk "BEGIN {printf \"%.1f\", $REMOTE_BYTES/1024/1024/1024}")
+  log "Current off-site backup size ($REMOTE_ROOT): ${REMOTE_GIB} GiB (cap: ${CAP_GIB}.0 GiB)"
+  if [ "$REMOTE_BYTES" -ge "$MAX_REMOTE_BYTES" ]; then
+    log "WARNING: Off-site backup reached >= ${CAP_GIB} GiB cap. Skipping upload!"
   else
-    log "Running GOOGLE DRIVE backup -> $GDRIVE_REPO"
-    $RUN_NICE restic -r "$GDRIVE_REPO" backup \
+    log "Running OFF-SITE backup -> $REMOTE_REPO"
+    $RUN_NICE restic -r "$REMOTE_REPO" backup \
       --exclude-file="$EXCLUDES" \
       --one-file-system \
-      --tag manual-gdrive \
+      --tag manual-remote \
       "${BACKUP_PATHS[@]}" >> "$LOG_FILE" 2>&1
-    log "GOOGLE DRIVE backup finished."
+    log "OFF-SITE backup finished."
   fi
   log "=== VPS backup completed ==="
 fi

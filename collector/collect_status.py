@@ -111,16 +111,44 @@ def run_cmd(cmd: list[str], env: dict[str, str] | None = None, timeout: int = 30
         return 1, "", str(exc)
 
 
+def _load_backup_json_config() -> dict:
+    """Read root-owned /etc/vps-dashboard/config.json (never unprivileged user files)."""
+    for path in (Path("/etc/vps-dashboard/config.json"),):
+        if path.exists():
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    return data.get("backup") or {}
+            except Exception:
+                pass
+    return {}
+
+
 def parse_backup_config() -> dict:
+    bcfg = _load_backup_json_config()
+    remote_repo = str(bcfg.get("remote_repo") or GDRIVE_RESTIC_REPO).strip()
+    remote_root = str(bcfg.get("remote_root") or GDRIVE_REMOTE_ROOT).strip()
+    if remote_root and ":" not in remote_root:
+        remote_root = f"{remote_root}:"
+    local_repo = str(bcfg.get("local_repo") or LOCAL_RESTIC_REPO).strip()
+    excludes_file = str(bcfg.get("excludes_file") or EXCLUDES_FILE).strip()
+    cap_gib = bcfg.get("remote_cap_gib")
+    cap_bytes = int(cap_gib) * 1024 * 1024 * 1024 if cap_gib else DEFAULT_GDRIVE_CAP_BYTES
+
     cfg = {
         "script_path": str(BACKUP_SCRIPT),
         "script_exists": BACKUP_SCRIPT.exists(),
-        "local_repo": str(LOCAL_RESTIC_REPO),
-        "gdrive_repo": GDRIVE_RESTIC_REPO,
-        "gdrive_cap_bytes": DEFAULT_GDRIVE_CAP_BYTES,
-        "excludes_file": str(EXCLUDES_FILE),
+        "local_repo": local_repo,
+        "gdrive_repo": remote_repo,
+        "remote_root": remote_root,
+        "gdrive_cap_bytes": cap_bytes,
+        "excludes_file": excludes_file,
         "log_file": str(BACKUP_LOG),
-        "candidate_paths": [],
+        "candidate_paths": [
+            {"path": str(p), "exists": Path(str(p)).exists()}
+            for p in (bcfg.get("paths") or [])
+            if str(p).startswith("/")
+        ],
         "excludes": [],
         "schedule": "0 3 * * *",
         "schedule_human": "Daily at 03:00",
@@ -131,16 +159,16 @@ def parse_backup_config() -> dict:
         try:
             text = BACKUP_SCRIPT.read_text(encoding="utf-8", errors="replace")
             m_cap = re.search(r"MAX_GDRIVE_BYTES=\$\(\((\d+)\s*\*\s*1024\s*\*\s*1024\s*\*\s*1024\)\)", text)
-            if m_cap:
+            if m_cap and not cap_gib:
                 cfg["gdrive_cap_bytes"] = int(m_cap.group(1)) * 1024 * 1024 * 1024
             m_local = re.search(r'^LOCAL_REPO="([^"]+)"', text, re.M)
-            if m_local:
+            if m_local and not bcfg.get("local_repo"):
                 cfg["local_repo"] = m_local.group(1)
             m_gdrive = re.search(r'^GDRIVE_REPO="([^"]+)"', text, re.M)
-            if m_gdrive:
+            if m_gdrive and not bcfg.get("remote_repo"):
                 cfg["gdrive_repo"] = m_gdrive.group(1)
             m_paths = re.search(r"CANDIDATE_PATHS=\((.*?)\)", text, re.S)
-            if m_paths:
+            if m_paths and not cfg["candidate_paths"]:
                 paths = [line.strip() for line in m_paths.group(1).splitlines() if line.strip().startswith("/")]
                 cfg["candidate_paths"] = [
                     {"path": p, "exists": Path(p).exists()} for p in paths
@@ -148,9 +176,10 @@ def parse_backup_config() -> dict:
         except Exception:
             pass
 
-    if EXCLUDES_FILE.exists():
+    exc_path = Path(excludes_file)
+    if exc_path.exists():
         try:
-            lines = EXCLUDES_FILE.read_text(encoding="utf-8", errors="replace").splitlines()
+            lines = exc_path.read_text(encoding="utf-8", errors="replace").splitlines()
             cfg["excludes"] = [ln.strip() for ln in lines if ln.strip() and not ln.strip().startswith("#")]
         except Exception:
             pass
@@ -268,7 +297,7 @@ def collect_local_restic(local_repo_str: str) -> dict:
     return result
 
 
-def collect_gdrive_remote(gdrive_repo: str, cap_bytes: int, previous: dict | None, force_remote: bool) -> dict:
+def collect_gdrive_remote(gdrive_repo: str, cap_bytes: int, previous: dict | None, force_remote: bool, remote_root: str = GDRIVE_REMOTE_ROOT) -> dict:
     now_utc = datetime.now(timezone.utc)
     if not force_remote and previous and previous.get("checked_at"):
         try:
@@ -310,15 +339,21 @@ def collect_gdrive_remote(gdrive_repo: str, cap_bytes: int, previous: dict | Non
         result["error"] = "rclone config not found"
         return result
 
-    # Strictly boolean check — never copy or expose client_id/client_secret values
+    # Strictly boolean check — never copy or expose client_id/client_secret values.
+    # For non-Google Drive remotes (S3, B2, R2, SFTP, etc.), mark private_client_id=True so no GDrive OAuth warning triggers.
+    remote_section = remote_root.split(":", 1)[0].strip() if ":" in remote_root else remote_root.strip()
     try:
         cp = configparser.ConfigParser()
         cp.read(RCLONE_CONFIG, encoding="utf-8")
-        if cp.has_section("gdrive"):
-            result["private_client_id"] = bool(
-                cp.get("gdrive", "client_id", fallback="").strip()
-                and cp.get("gdrive", "client_secret", fallback="").strip()
-            )
+        if remote_section and cp.has_section(remote_section):
+            rtype = cp.get(remote_section, "type", fallback="").strip().lower()
+            if rtype == "drive":
+                result["private_client_id"] = bool(
+                    cp.get(remote_section, "client_id", fallback="").strip()
+                    and cp.get(remote_section, "client_secret", fallback="").strip()
+                )
+            else:
+                result["private_client_id"] = True
     except Exception:
         pass
 
@@ -337,10 +372,10 @@ def collect_gdrive_remote(gdrive_repo: str, cap_bytes: int, previous: dict | Non
                 seen_notice_bodies.add(body)
                 notices.append(body)
 
-    # 1 & 2. Run Google Drive quota & backup folder size concurrently (each call can take 20-35s)
+    # 1 & 2. Run remote quota (if supported by backend) & backup folder size concurrently
     with ThreadPoolExecutor(max_workers=2) as pool:
-        fut_about = pool.submit(run_cmd, ["rclone", "about", GDRIVE_REMOTE_ROOT, "--json"], env, 60)
-        fut_size = pool.submit(run_cmd, ["rclone", "size", GDRIVE_REMOTE_ROOT, "--json"], env, 60)
+        fut_about = pool.submit(run_cmd, ["rclone", "about", remote_root, "--json"], env, 60)
+        fut_size = pool.submit(run_cmd, ["rclone", "size", remote_root, "--json"], env, 60)
         rc_about, out_about, err_about = fut_about.result()
         rc_sz, out_sz, err_sz = fut_size.result()
 
@@ -1481,7 +1516,7 @@ def main() -> int:
         "backup_log": collect_backup_log(),
         "local_restic": collect_local_restic(cfg["local_repo"]),
         "gdrive_restic": collect_gdrive_remote(
-            cfg["gdrive_repo"], cfg["gdrive_cap_bytes"], previous_gdrive, args.force_remote
+            cfg["gdrive_repo"], cfg["gdrive_cap_bytes"], previous_gdrive, args.force_remote, cfg.get("remote_root", GDRIVE_REMOTE_ROOT)
         ),
         "restore_status": collect_restore_status(),
         "security_threats": collect_security_threats(),

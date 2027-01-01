@@ -115,6 +115,41 @@ If your original server or VPS provider disappears completely:
 
 ---
 
-## Using S3, Backblaze B2, Wasabi, or Hetzner Storage Box Instead?
+## Using Other Cloud Providers (70+ Supported via `rclone`)
 
-`rclone` supports 70+ cloud storage providers. Simply configure your preferred remote in `sudo rclone config` (e.g. `b2:` or `s3:`) and update `backup.remote_repo` and `backup.remote_root` in `config.json`.
+You do **not** have to use Google Drive! **Nexus Patrol reads `backup.remote_repo` and `backup.remote_root` from `/etc/vps-dashboard/config.json`** (synced automatically from your `config.json` whenever you run `sudo bash install.sh`).
+
+For non-Google backends, Nexus Patrol automatically skips the Google-specific `client_id` OAuth warning and tracks repository size, object count, quota cap, snapshots, and safe staged restores identically.
+
+| Cloud Provider | `rclone` Type | Example `remote_root` | Example `remote_repo` |
+| :--- | :--- | :--- | :--- |
+| **Google Drive** | `drive` | `gdrive:` | `rclone:gdrive:restic` |
+| **Backblaze B2** | `b2` | `b2:my-vps-bucket` | `rclone:b2:my-vps-bucket/restic` |
+| **Cloudflare R2** | `s3` (Cloudflare) | `r2:my-vps-bucket` | `rclone:r2:my-vps-bucket/restic` |
+| **AWS S3 / Wasabi / MinIO** | `s3` | `s3:my-vps-bucket` | `rclone:s3:my-vps-bucket/restic` |
+| **Hetzner Storage Box** | `sftp` | `hetzner:backups` | `rclone:hetzner:backups/restic` |
+| **Microsoft OneDrive** | `onedrive` | `onedrive:vps-backups` | `rclone:onedrive:vps-backups/restic` |
+| **Dropbox** | `dropbox` | `dropbox:vps-backups` | `rclone:dropbox:vps-backups/restic` |
+
+### Quick Switch Example (e.g. Backblaze B2)
+
+1. Run `sudo rclone config` and create your remote (e.g. `b2`).
+2. Update `config.json`:
+   ```json
+   "backup": {
+     "local_repo": "/var/backups/restic",
+     "remote_repo": "rclone:b2:my-vps-bucket/restic",
+     "remote_root": "b2:my-vps-bucket",
+     "remote_cap_gib": 500
+   }
+   ```
+3. Re-sync the root-owned config and initialize:
+   ```bash
+   sudo bash install.sh
+   sudo RCLONE_CONFIG=/root/.config/rclone/rclone.conf \
+        RESTIC_PASSWORD_FILE=/root/.config/restic/password \
+        restic -r rclone:b2:my-vps-bucket/restic init
+   sudo /usr/bin/python3 /usr/local/sbin/vps-dashboard-collect --force-remote
+   ```
+
+> **Note:** Object-storage providers like S3, B2, and R2 do not report total "account free space" via `rclone about` — that's normal. Used bytes, object counts, safety cap tracking, snapshots, and **Stage Restore** all work fully.
