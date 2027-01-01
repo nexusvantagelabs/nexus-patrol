@@ -1,5 +1,9 @@
 <div align="center">
 
+<img src="docs/logos/nexus-patrol-logo.jpg" alt="Nexus Patrol Logo — Radar Shield" width="420" />
+
+<br />
+
 <img src="docs/social-banner.png" alt="Nexus Patrol — Your VPS Is Under Attack. Know First. Recover Safe." width="100%" />
 
 <br />
