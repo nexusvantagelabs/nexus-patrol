@@ -39,6 +39,15 @@ from .auth import (
 )
 
 from .config import get_protected_networks, load_config
+from .demo import (
+    demo_containers,
+    demo_local_archives,
+    demo_processes,
+    demo_services,
+    demo_snapshot,
+    demo_telemetry_points,
+    demo_vps_metrics,
+)
 from .metrics import (
     MetricsHistory,
     compute_cron_hourly_distribution,
@@ -53,6 +62,7 @@ from .metrics import (
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
+DEMO_MODE = os.environ.get("NEXUS_PATROL_DEMO", "").strip().lower() in {"1", "true", "yes"}
 SNAPSHOT_PATH = Path(os.environ.get("VPS_DASHBOARD_SNAPSHOT", "/var/lib/vps-dashboard/status.json"))
 ACTION_HELPER = Path("/usr/local/sbin/vps-dashboard-action")
 RESTORE_REQUEST_PATH = Path(os.environ.get("VPS_DASHBOARD_RESTORE_REQUEST", "/var/lib/vps-dashboard/restore-requests/restore-request.json"))
@@ -60,7 +70,7 @@ BAN_REQUEST_PATH = Path("/var/lib/vps-dashboard/ban-requests/ban-request.json")
 SNAP_ID_RE = re.compile(r"^(latest|[a-f0-9]{8,64})$")
 PROTECTED_BAN_NETS = get_protected_networks()
 
-history = MetricsHistory(maxlen=60)
+history = MetricsHistory(maxlen=60) if not DEMO_MODE else None
 _action_lock = threading.Lock()
 _action_state: dict[str, Any] = {
     "refresh_running": False,
@@ -72,9 +82,11 @@ _action_state: dict[str, Any] = {
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    history.start(interval=5.0)
+    if history is not None:
+        history.start(interval=5.0)
     yield
-    history.stop()
+    if history is not None:
+        history.stop()
 
 
 app = FastAPI(title="Nexus Patrol — VPS Operations & Security Console", lifespan=lifespan)
@@ -82,6 +94,8 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
 def load_snapshot() -> tuple[dict[str, Any], int | None, bool]:
+    if DEMO_MODE:
+        return demo_snapshot(), 42, True
     if not SNAPSHOT_PATH.exists():
         return {}, None, False
     try:
@@ -295,6 +309,8 @@ def api_health():
 
 @app.get("/api/auth/me")
 def api_auth_me(request: Request):
+    if DEMO_MODE:
+        return {"authenticated": True, "username": "demo", "demo": True}
     user = verify_session_token(request.cookies.get(COOKIE_NAME))
     return {"authenticated": bool(user), "username": user}
 
@@ -348,6 +364,8 @@ def api_auth_otp_verify(payload: OtpVerifyRequest, request: Request, response: R
 
 @app.get("/api/telemetry")
 def api_telemetry(window: Literal["5m", "15m", "1h", "6h", "24h"] = "1h", _user: str = Depends(require_auth)):
+    if DEMO_MODE:
+        return {"window": window, "points": demo_telemetry_points(window=window, max_points=120)}
     return {
         "window": window,
         "points": history.query_window(window=window, max_points=120),
@@ -357,10 +375,10 @@ def api_telemetry(window: Literal["5m", "15m", "1h", "6h", "24h"] = "1h", _user:
 @app.get("/api/overview")
 def api_overview(_user: str = Depends(require_auth)):
     snap, age, available = load_snapshot()
-    vps = get_vps_metrics(history)
-    services = get_systemd_services()
-    containers = get_docker_containers()
-    local_archives = scan_local_backup_dirs(max_files_per_dir=5)
+    vps = demo_vps_metrics() if DEMO_MODE else get_vps_metrics(history)
+    services = demo_services() if DEMO_MODE else get_systemd_services()
+    containers = demo_containers() if DEMO_MODE else get_docker_containers()
+    local_archives = demo_local_archives() if DEMO_MODE else scan_local_backup_dirs(max_files_per_dir=5)
     local_archive_total_bytes = sum(g["total_bytes"] for g in local_archives)
     local_archive_count = sum(g["file_count"] for g in local_archives)
 
@@ -460,9 +478,9 @@ def api_overview(_user: str = Depends(require_auth)):
 @app.get("/api/alerts")
 def api_alerts(_user: str = Depends(require_auth)):
     snap, age, available = load_snapshot()
-    vps = get_vps_metrics(history)
-    services = get_systemd_services()
-    containers = get_docker_containers()
+    vps = demo_vps_metrics() if DEMO_MODE else get_vps_metrics(history)
+    services = demo_services() if DEMO_MODE else get_systemd_services()
+    containers = demo_containers() if DEMO_MODE else get_docker_containers()
     alerts = build_alerts(vps, snap, containers, services, available, age)
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -505,10 +523,12 @@ def api_updates(_user: str = Depends(require_auth)):
 def api_action_update(payload: UpdateRequest, _user: str = Depends(require_auth)):
     if not payload.confirm:
         raise HTTPException(status_code=400, detail="Explicit confirmation required.")
+    if DEMO_MODE:
+        return {"status": "started", "message": "Demo mode: simulated safe APT system update."}
     if not ACTION_HELPER.exists():
         raise HTTPException(
             status_code=503,
-            detail="Action helper not installed yet. Run sudo bash dashboard/install.sh.",
+            detail="Action helper not installed yet. Run sudo bash install.sh.",
         )
     proc = subprocess.run(
         ["sudo", "-n", str(ACTION_HELPER), "run-update"],
@@ -535,6 +555,8 @@ def api_action_update(payload: UpdateRequest, _user: str = Depends(require_auth)
 def api_action_ban(payload: BanRequest, request: Request, _user: str = Depends(require_auth)):
     if not payload.confirm:
         raise HTTPException(status_code=400, detail="Explicit confirmation required.")
+    if DEMO_MODE:
+        return {"status": "completed", "action": payload.action, "target": payload.target.strip(), "message": f"Demo mode: simulated {payload.action} for {payload.target.strip()}."}
     if not ACTION_HELPER.exists():
         raise HTTPException(status_code=503, detail="Action helper not installed.")
 
@@ -616,10 +638,10 @@ def api_vps(_user: str = Depends(require_auth)):
     return {
         "snapshot_available": available,
         "snapshot_age_seconds": age,
-        "vps": get_vps_metrics(history),
-        "services": get_systemd_services(),
-        "docker": get_docker_containers(),
-        "processes": get_top_processes(limit=12),
+        "vps": demo_vps_metrics() if DEMO_MODE else get_vps_metrics(history),
+        "services": demo_services() if DEMO_MODE else get_systemd_services(),
+        "docker": demo_containers() if DEMO_MODE else get_docker_containers(),
+        "processes": demo_processes() if DEMO_MODE else get_top_processes(limit=12),
         "ssl_certs": snap.get("ssl_certs") or [],
     }
 
@@ -632,7 +654,7 @@ def api_backups(_user: str = Depends(require_auth)):
         "snapshot_available": available,
         "snapshot_age_seconds": age,
         "snapshot_generated_at": snap.get("generated_at"),
-        "helper_installed": ACTION_HELPER.exists(),
+        "helper_installed": True if DEMO_MODE else ACTION_HELPER.exists(),
         "actions": dict(_action_state),
         "config": snap.get("backup_config") or {},
         "backup_log": blog,
@@ -640,7 +662,7 @@ def api_backups(_user: str = Depends(require_auth)):
         "local_restic": snap.get("local_restic") or {},
         "gdrive_restic": snap.get("gdrive_restic") or {},
         "restore_status": snap.get("restore_status") or {"running": False, "staging_dir": "/var/backups/restore-staging", "staged": [], "log_lines": []},
-        "local_archives": scan_local_backup_dirs(max_files_per_dir=40),
+        "local_archives": demo_local_archives() if DEMO_MODE else scan_local_backup_dirs(max_files_per_dir=40),
     }
 
 
@@ -689,10 +711,12 @@ def _run_refresh_bg(scope: str) -> None:
 
 @app.post("/api/actions/refresh")
 def api_action_refresh(payload: RefreshRequest, _user: str = Depends(require_auth)):
+    if DEMO_MODE:
+        return {"status": "completed", "scope": payload.scope, "message": "Demo mode: synthetic snapshot refreshed."}
     if not ACTION_HELPER.exists():
         raise HTTPException(
             status_code=503,
-            detail="Action helper not installed yet. Run sudo bash dashboard/install.sh to enable live refreshes.",
+            detail="Action helper not installed yet. Run sudo bash install.sh to enable live refreshes.",
         )
     with _action_lock:
         if _action_state["refresh_running"]:
@@ -715,10 +739,12 @@ def api_action_refresh(payload: RefreshRequest, _user: str = Depends(require_aut
 def api_action_backup(payload: BackupRequest, _user: str = Depends(require_auth)):
     if not payload.confirm:
         raise HTTPException(status_code=400, detail="Explicit confirmation required.")
+    if DEMO_MODE:
+        return {"status": "started", "mode": payload.mode, "message": f"Demo mode: simulated {payload.mode} backup."}
     if not ACTION_HELPER.exists():
         raise HTTPException(
             status_code=503,
-            detail="Action helper not installed yet. Run sudo bash dashboard/install.sh to enable manual backups.",
+            detail="Action helper not installed yet. Run sudo bash install.sh to enable manual backups.",
         )
     action_map = {
         "local": ("run-backup-local", "Local-only"),
@@ -751,10 +777,12 @@ def api_action_backup(payload: BackupRequest, _user: str = Depends(require_auth)
 def api_action_restore(payload: RestoreRequest, _user: str = Depends(require_auth)):
     if not payload.confirm:
         raise HTTPException(status_code=400, detail="Explicit confirmation required.")
+    if DEMO_MODE:
+        return {"status": "started", "message": f"Demo mode: simulated staged restore ({payload.source}:{payload.snapshot_id})."}
     if not ACTION_HELPER.exists():
         raise HTTPException(
             status_code=503,
-            detail="Action helper not installed yet. Run sudo bash dashboard/install.sh to enable staged restores.",
+            detail="Action helper not installed yet. Run sudo bash install.sh to enable staged restores.",
         )
 
     snap_id = payload.snapshot_id.strip().lower()

@@ -1858,6 +1858,10 @@
       const me = await fetchJson("/api/auth/me");
       if (me.authenticated) {
         showWorkspace(me.username);
+        const tabParam = new URLSearchParams(window.location.search).get("tab");
+        if (tabParam && document.querySelector(`.nav-item[data-tab="${tabParam}"]`)) {
+          switchTab(tabParam);
+        }
       } else {
         showLoginGate();
       }

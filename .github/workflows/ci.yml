@@ -1,0 +1,51 @@
+name: CI & Privacy Audit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Python syntax check
+        run: |
+          python -m py_compile app/*.py collector/collect_status.py collector/vps-crowdsec-ban collector/vps-restore-stage cli/vps-ops-cli
+
+      - name: Shell script syntax check
+        run: |
+          bash -n install.sh scripts/privacy-audit.sh collector/vps-dashboard-action collector/vps-backup-mode collector/vps-system-update
+
+      - name: Demo mode import & API smoke test
+        env:
+          NEXUS_PATROL_DEMO: "1"
+        run: |
+          python -c "
+          import app.main as m
+          assert m.DEMO_MODE is True
+          ov = m.api_overview(_user='demo')
+          assert ov['vps']['hostname'] == 'vps-prod-01.example.com'
+          assert ov['health_score']['score'] > 0
+          sec = m.api_security(_user='demo')
+          assert sec['threats']['crowdsec']['active_ban_count'] > 0
+          print('Demo smoke test OK — health score:', ov['health_score']['score'])
+          "
+
+      - name: Privacy & secret leak audit
+        run: |
+          bash scripts/privacy-audit.sh

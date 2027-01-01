@@ -92,7 +92,7 @@ def enrich_alert_advice(alert: dict[str, Any], snap: dict[str, Any] | None = Non
             "action": "Schedule a 2-minute maintenance window and reboot cleanly (sudo reboot) when users aren't active.",
             "meaning": "A Linux kernel or core C library security patch was installed, but the running server is still using the old version in memory until reboot.",
             "pros": "Activates the patched kernel and removes the remaining exposure window.",
-            "cons": "All hosted sites, Mailcow, and Supabase will be offline for ~60–90 seconds during reboot.",
+            "cons": "All hosted sites and Docker stacks will be offline for ~60–90 seconds during reboot.",
             "risk_if_ignored": "Medium–High — kernel privilege-escalation vulnerabilities remain exploitable until the new kernel boots.",
             "jump_tab": "updates",
             "jump_label": "View Reboot Details",
@@ -103,7 +103,7 @@ def enrich_alert_advice(alert: dict[str, Any], snap: dict[str, Any] | None = Non
             "meaning": "Your VPS root partition is filling up toward capacity.",
             "pros": "Freeing disk space early prevents database corruption and failed backups.",
             "cons": "Deleting old manual archives or unused Docker images is irreversible — double-check before removing.",
-            "risk_if_ignored": "Critical — at 100% disk full, databases (Supabase/Mailcow), Nginx logs, and SSH logins can fail or corrupt data.",
+            "risk_if_ignored": "Critical — at 100% disk full, databases, Nginx logs, and SSH logins can fail or corrupt data.",
             "jump_tab": "local",
             "jump_label": "Inspect Storage",
         }
@@ -111,9 +111,9 @@ def enrich_alert_advice(alert: dict[str, Any], snap: dict[str, Any] | None = Non
         out["advice"] = {
             "action": "Check Top Processes in Host Telemetry to identify which container or worker spiked RAM.",
             "meaning": "Available RAM is running low and the server may begin swapping to disk.",
-            "pros": "Catching a runaway process early avoids sudden OOM (Out-of-Memory) kills of Mailcow or Supabase.",
+            "pros": "Catching a runaway process early avoids sudden OOM (Out-of-Memory) kills of databases or container stacks.",
             "cons": "Restarting a leaky service briefly interrupts active connections.",
-            "risk_if_ignored": "High — the Linux OOM killer may abruptly terminate PostgreSQL, Mailcow, or web services.",
+            "risk_if_ignored": "High — the Linux OOM killer may abruptly terminate PostgreSQL, container stacks, or web services.",
             "jump_tab": "vps",
             "jump_label": "Check Top Processes",
         }
@@ -248,7 +248,7 @@ PKG_RISK_RULES: list[tuple[re.Pattern, str, str, str]] = [
     (
         re.compile(r"^(openssl|libssl|libgnutls|ca-certificates)", re.I),
         "TLS / HTTPS Encryption",
-        "TLS library bugs can enable traffic interception (MITM), certificate validation bypasses, or remote crashes in HTTPS and Mailcow mail services.",
+        "TLS library bugs can enable traffic interception (MITM), certificate validation bypasses, or remote crashes in HTTPS and mail services.",
         "OpenSSL vulnerability CVE",
     ),
     (
@@ -266,7 +266,7 @@ PKG_RISK_RULES: list[tuple[re.Pattern, str, str, str]] = [
     (
         re.compile(r"^(docker|containerd|runc)", re.I),
         "Container Runtime",
-        "Container runtime exploits can allow a compromised web app inside Docker (Mailcow/Supabase) to escape the container onto the host VPS.",
+        "Container runtime exploits can allow a compromised web app inside Docker to escape the container onto the host VPS.",
         "Docker containerd runc container escape CVE",
     ),
     (

@@ -6,6 +6,7 @@ so the dashboard is accessible on the machine and over Tailnet only.
 
 from __future__ import annotations
 
+import argparse
 import os
 import socket
 import subprocess
@@ -34,19 +35,28 @@ def bind_socket(host: str, port: int) -> socket.socket:
 
 
 def main() -> int:
-    port = int(os.environ.get("VPS_DASHBOARD_PORT", "8090"))
+    parser = argparse.ArgumentParser(description="Nexus Patrol multi-bind server")
+    parser.add_argument("--demo", action="store_true", help="Run with synthetic demo data on 127.0.0.1 only (no auth required)")
+    parser.add_argument("--port", type=int, default=0, help="Override listening port (default: 8090)")
+    args = parser.parse_args()
+
+    if args.demo:
+        os.environ["NEXUS_PATROL_DEMO"] = "1"
+
+    port = args.port or int(os.environ.get("VPS_DASHBOARD_PORT", "8090"))
     extra_hosts = os.environ.get("VPS_DASHBOARD_BIND_HOSTS", "").strip()
 
     hosts = ["127.0.0.1"]
-    if extra_hosts:
-        for h in extra_hosts.split(","):
-            h = h.strip()
-            if h and h not in hosts and h != "0.0.0.0":
-                hosts.append(h)
-    else:
-        ts_ip = detect_tailscale_ip()
-        if ts_ip and ts_ip not in hosts:
-            hosts.append(ts_ip)
+    if not args.demo:
+        if extra_hosts:
+            for h in extra_hosts.split(","):
+                h = h.strip()
+                if h and h not in hosts and h != "0.0.0.0":
+                    hosts.append(h)
+        else:
+            ts_ip = detect_tailscale_ip()
+            if ts_ip and ts_ip not in hosts:
+                hosts.append(ts_ip)
 
     sockets: list[socket.socket] = []
     bound: list[str] = []

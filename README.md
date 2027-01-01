@@ -1,8 +1,27 @@
 # Nexus Patrol
 
-**Lightweight, privilege-separated VPS operations, backup resilience, and intrusion-response console.**
+[![CI & Privacy Audit](https://github.com/nexusvantagelabs/nexus-patrol/actions/workflows/ci.yml/badge.svg)](https://github.com/nexusvantagelabs/nexus-patrol/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
 
-Built with FastAPI + vanilla HTML/CSS/JS (only 3 Python dependencies: `fastapi`, `uvicorn`, `psutil` — zero Node build step, minimal RAM footprint). Designed for solo operators, self-hosters, and small teams running Ubuntu/Debian VPS servers.
+**Sleep better knowing your VPS is protected, backed up, and healthy.**
+
+Nexus Patrol is a lightweight, privilege-separated VPS operations, backup resilience, and intrusion-response console. Built with FastAPI + vanilla HTML/CSS/JS (only 3 Python dependencies: `fastapi`, `uvicorn`, `psutil` — zero Node build step, minimal RAM footprint).
+
+---
+
+## Preview
+
+### Overview & Live Telemetry
+![Nexus Patrol Overview](docs/screenshots/overview.png)
+
+### Threat & Intrusion Defense (CrowdSec + SSH Campaigns + Anti-Lockout Bans)
+![Nexus Patrol Threats](docs/screenshots/threats.png)
+
+### Security Updates & CVE Triage (CISA KEV + Ubuntu USN)
+![Nexus Patrol Security Updates](docs/screenshots/updates.png)
+
+> All screenshots above are captured using built-in `--demo` mode with synthetic RFC 5737 data.
 
 ---
 
@@ -50,7 +69,21 @@ See [SECURITY.md](SECURITY.md) for the full threat model and reporting policy.
 
 ---
 
-## Quickstart
+## Try Demo Mode (No Root Required)
+
+Preview the full interface locally with synthetic data (no real host files touched):
+
+```bash
+git clone https://github.com/nexusvantagelabs/nexus-patrol.git
+cd nexus-patrol
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/python -m app.runner --demo
+# Open http://127.0.0.1:8090
+```
+
+---
+
+## Quickstart (Production VPS)
 
 ```bash
 git clone https://github.com/nexusvantagelabs/nexus-patrol.git
