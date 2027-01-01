@@ -158,7 +158,7 @@
           </button>
           <button type="button" class="nav-item" data-tab="gdrive">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>
-            <span>Google Drive Vault</span>
+            <span>Cloud Vault</span>
             <span class="nav-count mono" id="nav-gdrive-count">—</span>
           </button>
           <button type="button" class="nav-item" data-tab="recovery">
@@ -256,8 +256,8 @@
               Run Backup Now:
             </span>
             <button type="button" class="btn btn-ghost btn-group-item" data-backup-mode="local" title="Instant manual backup to Local /var/backups/restic only">Local</button>
-            <button type="button" class="btn btn-ghost btn-group-item" data-backup-mode="gdrive" title="Instant manual backup to Google Drive only">GDrive</button>
-            <button type="button" class="btn btn-primary btn-group-item" data-backup-mode="all" title="Instant manual backup to Local + Google Drive">All</button>
+            <button type="button" class="btn btn-ghost btn-group-item" data-backup-mode="gdrive" title="Instant manual backup to Off-Site Cloud Vault only">Cloud</button>
+            <button type="button" class="btn btn-primary btn-group-item" data-backup-mode="all" title="Instant manual backup to Local + Off-Site Cloud Vault">All</button>
           </div>
           <button type="button" class="icon-btn" id="btn-quick-help" title="Operator Handbook &amp; Shortcuts (?)" aria-label="Open Operator Handbook">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
@@ -298,7 +298,7 @@
               <div class="kpi-sub mono" id="ov-local-sub">— snapshots</div>
             </article>
             <article class="kpi-tile">
-              <div class="kpi-top"><span class="kpi-label">Google Drive Vault</span><span class="badge" id="ov-gdrive-badge">—</span></div>
+              <div class="kpi-top"><span class="kpi-label">Cloud Vault</span><span class="badge" id="ov-gdrive-badge">—</span></div>
               <div class="kpi-val mono" id="ov-gdrive-val">—</div>
               <div class="kpi-sub mono" id="ov-gdrive-sub">of 900 GiB cap</div>
             </article>
@@ -666,10 +666,10 @@
           </section>
         </section>
 
-        <!-- ==================== 5. GOOGLE DRIVE VAULT ==================== -->
-        <section class="tab-panel" data-panel="gdrive" aria-label="Google Drive Vault" hidden>
+        <!-- ==================== 5. OFF-SITE CLOUD VAULT ==================== -->
+        <section class="tab-panel" data-panel="gdrive" aria-label="Off-Site Cloud Vault" hidden>
           <div id="gd-api-ok" class="callout callout-ok" role="status" hidden>
-            <strong>Dedicated Google Cloud OAuth Client Active</strong> — Your <code>gdrive:</code> remote uses your private Desktop app <code>client_id</code> with dedicated Google Drive API rate limits.
+            <strong>Dedicated OAuth / Non-Shared Remote Active</strong> — Your configured cloud remote does not rely on rclone's shared Google Drive client ID.
           </div>
 
           <div id="gd-api-reminder" class="callout callout-warn" role="note" hidden>
@@ -697,7 +697,7 @@
               <div class="kpi-top"><span class="kpi-label">Remote Snapshots</span></div>
               <div class="kpi-val-row">
                 <div class="kpi-val mono" id="gd-snap-count">—</div>
-                <span class="match-chip" title="This figure feeds the Google Drive Vault sidebar badge">● Sidebar badge</span>
+                <span class="match-chip" title="This figure feeds the Cloud Vault sidebar badge">● Sidebar badge</span>
               </div>
               <div class="kpi-sub mono" id="gd-snap-latest">Latest: —</div>
             </article>
@@ -712,9 +712,9 @@
             <div class="panel-head">
               <div>
                 <h2>Capacity &amp; Safety Cap Allocation</h2>
-                <p class="panel-desc">900 GiB automated upload ceiling + total 5.00 TiB Google Drive account breakdown</p>
+                <p class="panel-desc">Configured remote upload ceiling + account quota breakdown (when reported by backend)</p>
               </div>
-              <button type="button" class="btn btn-sm btn-secondary" id="btn-refresh-gdrive">Refresh GDrive (~12s)</button>
+              <button type="button" class="btn btn-sm btn-secondary" id="btn-refresh-gdrive">Refresh Cloud</button>
             </div>
             <div id="gd-quota-graphic"></div>
           </section>
@@ -723,20 +723,20 @@
             <div class="panel-head">
               <div>
                 <div class="panel-title-row">
-                  <h2>Google Drive Restic Snapshots</h2>
-                  <span class="panel-count-pill mono" id="gd-panel-count" title="Matches Google Drive Vault sidebar badge">—</span>
+                  <h2>Cloud Restic Snapshots</h2>
+                  <span class="panel-count-pill mono" id="gd-panel-count" title="Matches Cloud Vault sidebar badge">—</span>
                 </div>
-                <p class="panel-desc">Encrypted off-site snapshots stored in <code>rclone:gdrive:restic</code></p>
+                <p class="panel-desc">Encrypted off-site snapshots stored in your configured <code>rclone</code> remote</p>
               </div>
               <div class="toolbar">
                 <button type="button" class="btn btn-sm btn-secondary" data-restore-source="gdrive" data-restore-id="latest">Stage Restore</button>
-                <button type="button" class="btn btn-sm btn-secondary" data-backup-mode="gdrive">Backup GDrive</button>
+                <button type="button" class="btn btn-sm btn-secondary" data-backup-mode="gdrive">Backup Cloud</button>
                 <button type="button" class="btn btn-sm btn-primary" data-backup-mode="all">Backup All</button>
               </div>
             </div>
             <div tabindex="0" role="region" aria-labelledby="gd-snaps-caption" class="table-wrapper">
               <table class="data-table table-snapshots">
-                <caption id="gd-snaps-caption" class="sr-only">Google Drive restic backup snapshots</caption>
+                <caption id="gd-snaps-caption" class="sr-only">Off-site cloud restic backup snapshots</caption>
                 <thead>
                   <tr>
                     <th scope="col" class="col-idx">#</th>
@@ -776,7 +776,7 @@
                 <div class="toolbar">
                   <span class="badge" id="restore-status-badge">Idle</span>
                   <button type="button" class="btn btn-sm btn-primary" data-restore-source="local" data-restore-id="latest">Stage from Local</button>
-                  <button type="button" class="btn btn-sm btn-secondary" data-restore-source="gdrive" data-restore-id="latest">Stage from GDrive</button>
+                  <button type="button" class="btn btn-sm btn-secondary" data-restore-source="gdrive" data-restore-id="latest">Stage from Cloud</button>
                 </div>
               </div>
               <div id="staged-restores-list" class="ssl-list"></div>
@@ -1459,12 +1459,12 @@
             <div class="handbook-grid-2">
               <div class="guide-box">
                 <h3>Security &amp; Privilege Separation</h3>
-                <p class="muted">The web dashboard never runs as root and never holds your restic password or Google Drive tokens. All privileged work crosses a 7-token systemd boundary.</p>
+                <p class="muted">The web dashboard never runs as root and never holds your restic password or cloud storage tokens. All privileged work crosses a fixed-token systemd boundary.</p>
                 <div id="hb-security-svg"></div>
               </div>
               <div class="guide-box">
                 <h3>Backup Schedule &amp; Retention Lifecycle</h3>
-                <p class="muted">Every day at <strong>03:00 AM</strong>, Local runs first, followed immediately by Google Drive (capped at 900 GiB). Every Sunday, older snapshots are pruned automatically.</p>
+                <p class="muted">Every day at <strong>03:00 AM</strong>, Local runs first, followed immediately by your off-site Cloud Vault (capped per <code>config.json</code>). Every Sunday, older snapshots are pruned automatically.</p>
                 <div id="hb-retention-svg"></div>
               </div>
             </div>
@@ -1523,7 +1523,7 @@
 
               <article class="playbook-card" data-hb-item>
                 <div class="playbook-kicker">Scenario 4 · Disaster Recovery</div>
-                <h3>Full Bare-Metal Rebuild from Google Drive</h3>
+                <h3>Full Bare-Metal Rebuild from Cloud Vault</h3>
                 <ol>
                   <li>On a fresh Ubuntu VPS, install <code>restic</code> and <code>rclone</code>.</li>
                   <li>Restore your <code>rclone.conf</code> and restic password file from your offline password manager.</li>
@@ -1607,9 +1607,9 @@
             </div>
 
             <details data-hb-item open>
-              <summary>What is the difference between the Local, GDrive, and All backup buttons?</summary>
+              <summary>What is the difference between the Local, Cloud, and All backup buttons?</summary>
               <div class="details-body">
-                <p><strong>Local</strong> runs <code>vps-backup-mode local</code> and writes only to <code>/var/backups/restic</code> (tag <code>manual-local</code>). <strong>GDrive</strong> runs <code>vps-backup-mode gdrive</code> and uploads only to <code>rclone:gdrive:restic</code> while enforcing your <code>900 GiB</code> safety cap (tag <code>manual-gdrive</code>). <strong>All</strong> runs the exact same <code>/usr/local/sbin/vps-backup.sh</code> script used by your 03:00 AM cron: Local first, then Google Drive immediately after.</p>
+                <p><strong>Local</strong> runs <code>vps-backup-mode local</code> and writes only to your local restic repo (tag <code>manual-local</code>). <strong>Cloud</strong> runs <code>vps-backup-mode remote</code> and uploads only to your configured <code>rclone</code> remote while enforcing your quota safety cap. <strong>All</strong> runs Local first, then your off-site Cloud Vault immediately after.</p>
               </div>
             </details>
 
@@ -1621,9 +1621,9 @@
             </details>
 
             <details data-hb-item>
-              <summary>Why does the backup log appear quiet while Google Drive is uploading?</summary>
+              <summary>Why does the backup log appear quiet while Cloud Vault is uploading?</summary>
               <div class="details-body">
-                <p>When <code>restic</code> writes to a non-interactive log file rather than a terminal, it suppresses its live percentage bar and prints the final file/byte/duration summary once the snapshot commits. You can click <strong>Refresh GDrive</strong> on the Google Drive Vault tab to see uploaded bytes climb while a transfer is in progress.</p>
+                <p>When <code>restic</code> writes to a non-interactive log file rather than a terminal, it suppresses its live percentage bar and prints the final file/byte/duration summary once the snapshot commits. You can click <strong>Refresh Cloud</strong> on the Cloud Vault tab to see uploaded bytes climb while a transfer is in progress.</p>
               </div>
             </details>
 

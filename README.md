@@ -12,7 +12,7 @@
 
 **Sleep better knowing your VPS is watched, hardened, backed up off-site, and recoverable without overwriting live files.**
 
-[Try the 60s Demo](#-try-it-in-60-seconds-no-root-required) · [Install Guide](docs/INSTALL_GUIDE.md) · [Google Drive Setup](docs/GDRIVE_SETUP.md) · [Threat Landscape](#-the-ai-era-threat-landscape) · [Nexus Desk OS War Room](#-companion-to-nexus-desk-os--the-vps-patrol-war-room) · [Screenshots](#-tour-the-console) · [Creator Kit](docs/CREATOR_KIT.md)
+[Try the 60s Demo](#-try-it-in-60-seconds-no-root-required) · [Install Guide](docs/INSTALL_GUIDE.md) · [Cloud Backup Setup](docs/CLOUD_BACKUP_SETUP.md) · [Threat Landscape](#-the-ai-era-threat-landscape) · [Nexus Desk OS War Room](#-companion-to-nexus-desk-os--the-vps-patrol-war-room) · [Screenshots](#-tour-the-console) · [Creator Kit](docs/CREATOR_KIT.md)
 
 </div>
 
@@ -107,7 +107,7 @@ Nexus Patrol treats backups as **independent, encrypted, provider-agnostic resil
 
 | Feature | Typical VPS Provider Backups | Nexus Patrol (`restic` + `rclone` 3-2-1) |
 | :--- | :--- | :--- |
-| **Lives outside your VPS provider?** | ❌ Same provider & account (single point of failure) | ✅ Encrypted off-site vault you own (Google Drive, S3, B2, etc.) |
+| **Lives outside your VPS provider?** | ❌ Same provider & account (single point of failure) | ✅ Encrypted off-site vault you own (B2, R2, S3, Hetzner, GDrive, OneDrive, etc.) |
 | **Survives account lock / billing issue?** | ❌ No — locked out of server *and* backups | ✅ Yes — restore straight to a brand-new provider |
 | **End-to-end encrypted with your key?** | ⚠️ Provider controls storage at rest | ✅ Yes — client-side encrypted by `restic` before upload |
 | **Deduplicated & incremental?** | ❌ Usually full VM images / capped slots | ✅ Content-addressed chunks — daily snapshots cost megabytes |
@@ -124,11 +124,16 @@ Encrypted, deduplicated on-disk `restic` snapshots for instant minute-level roll
 ![Nexus Patrol Local Vault](docs/screenshots/backup-local.png)
 
 ### Backup Option 2: Off-Site Cloud Vault (Provider-Independent Safety Net)
-Monitors your `rclone`-backed off-site `restic` vault with hard quota safety caps, dedicated OAuth detection, object counts, and one-click manual sync (**Local**, **GDrive**, or **All**).
+Monitors your `rclone`-backed off-site `restic` vault with hard quota safety caps, dedicated OAuth detection (for Google Drive), object counts, and one-click manual sync (**Local**, **Cloud**, or **All**).
 
-![Nexus Patrol Google Drive Vault](docs/screenshots/backup-gdrive.png)
+![Nexus Patrol Off-Site Cloud Vault](docs/screenshots/backup-gdrive.png)
 
-> 📘 **Works with 70+ cloud providers:** Google Drive, Backblaze B2, Cloudflare R2, AWS S3, Wasabi, Hetzner Storage Box (SFTP), OneDrive, Dropbox, and more via `rclone`. Follow **[docs/GDRIVE_SETUP.md](docs/GDRIVE_SETUP.md)** for Google Drive (including private OAuth `client_id`) and copy-paste examples for other providers.
+> 📘 **Works with 70+ cloud providers:**
+> * **S3-Compatible:** Backblaze B2, Cloudflare R2, Wasabi, AWS S3, DigitalOcean Spaces, Vultr, Linode, MinIO / Garage / Ceph
+> * **Dedicated / Self-Hosted:** Hetzner Storage Box, remote VPS / NAS (SFTP or WebDAV), Nextcloud / ownCloud
+> * **Cloud Drives:** Google Drive (private OAuth `client_id`), Microsoft OneDrive, Dropbox, Proton Drive, pCloud, MEGA, Koofr, Box
+>
+> Follow **[docs/CLOUD_BACKUP_SETUP.md](docs/CLOUD_BACKUP_SETUP.md)** for copy-paste setup examples for every category.
 
 ### Safe Staged Recovery & Live Logs (Zero Live Overwrites)
 Every restore extracts strictly into `/var/backups/restore-staging/<source>-<id>-<ts>/` with optional `--include` path filtering so you can diff, inspect, and copy back only what you need — **zero accidental nuking of production.**
@@ -183,7 +188,7 @@ Reset or rotate the admin password anytime:
 ### Documentation & Guides
 
 * **[Full Installation & Setup Guide (`docs/INSTALL_GUIDE.md`)](docs/INSTALL_GUIDE.md)** — prerequisites, Tailscale, CrowdSec, local Restic init, Nexus Desk OS War Room wiring, and day-2 commands.
-* **[Google Drive Off-Site Backup Guide (`docs/GDRIVE_SETUP.md`)](docs/GDRIVE_SETUP.md)** — private Google Cloud OAuth `client_id`, `rclone` + `restic`, daily cron + retention prune, bare-metal rebuild, and S3/B2 alternatives.
+* **[Off-Site Cloud Backup Guide (`docs/CLOUD_BACKUP_SETUP.md`)](docs/CLOUD_BACKUP_SETUP.md)** — **70+ `rclone` providers** (Backblaze B2, Cloudflare R2, Wasabi, AWS S3, Spaces, Vultr, Linode, MinIO/Garage/Ceph, Hetzner Storage Box, NAS/SFTP, Google Drive private OAuth, OneDrive, Dropbox, Proton Drive, pCloud, MEGA, Koofr, Box, Nextcloud/ownCloud), daily cron, retention prune, and bare-metal rebuild.
 * **[Security Architecture & Threat Model (`SECURITY.md`)](SECURITY.md)** — least-privilege design, anti-lockout guards, and vulnerability reporting.
 
 ### Optional Integrations (Gracefully Skipped If Missing)

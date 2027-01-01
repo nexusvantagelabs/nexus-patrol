@@ -6,7 +6,7 @@
     vps: ["Host Telemetry", "Persisted 24-hour CPU, memory, network throughput, disks, and top processes"],
     fleet: ["Fleet & Services", "Systemd daemons, Let's Encrypt TLS certificates, and Docker stacks"],
     local: ["Local Vault", "On-disk restic repository, retention policy, exclusions, and workspace archives"],
-    gdrive: ["Google Drive Vault", "Encrypted off-site snapshots, 900 GiB cap governance, and quota allocation"],
+    gdrive: ["Off-Site Cloud Vault", "Encrypted off-site rclone snapshots, safety cap governance, and quota allocation"],
     recovery: ["Recovery & Logs", "Safe staged extractions into /var/backups/restore-staging and live operation logs"],
     alerts: ["Alerts Center", "Unified triage for resource thresholds, security events, backups, and OS patches"],
     threats: ["Threat & Intrusion", "Past & active penetration attempts from CrowdSec, Fail2Ban, SSH, and Nginx"],
@@ -238,7 +238,7 @@
       locEl.textContent = String(locCnt);
       locEl.title = `${locCnt} local restic snapshot(s) in /var/backups/restic`;
       gdEl.textContent = String(gdCnt);
-      gdEl.title = `${gdCnt} off-site restic snapshot(s) on Google Drive`;
+      gdEl.title = `${gdCnt} off-site restic snapshot(s) in Cloud Vault`;
     }
     if (ov.crons_summary) {
       const crCnt = ov.crons_summary.total ?? 0;
@@ -578,7 +578,7 @@
   function openRestoreDialog(source, snapshotId) {
     state.pendingRestoreSource = source === "gdrive" ? "gdrive" : "local";
     const idVal = snapshotId || "latest";
-    $("restore-source-badge").textContent = state.pendingRestoreSource === "gdrive" ? "Google Drive" : "Local";
+    $("restore-source-badge").textContent = state.pendingRestoreSource === "gdrive" ? "Cloud Vault" : "Local";
     $("restore-snap-label").textContent = idVal;
     $("restore-snapshot-input").value = idVal;
     $("restore-include-input").value = "";
@@ -673,7 +673,7 @@
     $("gd-cache-sub").textContent = gd.checked_at ? `Checked: ${fmtTime(gd.checked_at)}` : "Checked: —";
 
     const gdNotices = [];
-    if (gd.error) gdNotices.push({ level: "critical", title: "Google Drive check issue", detail: gd.error });
+    if (gd.error) gdNotices.push({ level: "critical", title: "Cloud Vault check issue", detail: gd.error });
     (gd.notices || []).forEach((n) => {
       if (!n.includes("shared Google Drive client_id")) gdNotices.push({ level: "info", title: "rclone notice", detail: n });
     });
@@ -682,7 +682,7 @@
     `).join("");
 
     C.renderGDriveQuotaGraphic($("gd-quota-graphic"), gd);
-    renderSnapshotRows("gd-snaps-tbody", gd.snapshots, "No Google Drive snapshots yet.", "gdrive");
+    renderSnapshotRows("gd-snaps-tbody", gd.snapshots, "No off-site cloud snapshots yet.", "gdrive");
     C.renderBackupRunsChart($("gd-runs-chart"), data.backup_runs || []);
 
     // Recovery & Logs tab
@@ -699,7 +699,7 @@
             <span class="badge badge-ok">${fmtBytes(st.size_bytes)}</span>
           </div>
         `).join("")
-      : '<div class="muted" style="font-size:0.82rem;">No staged restores yet. Click "Stage from Local" or "Stage from GDrive" to safely extract files into /var/backups/restore-staging/.</div>';
+      : '<div class="muted" style="font-size:0.82rem;">No staged restores yet. Click "Stage from Local" or "Stage from Cloud" to safely extract files into /var/backups/restore-staging/.</div>';
 
     $("restore-log-viewer").textContent = (rs.log_lines || []).length ? rs.log_lines.join("\n") : "No staged restore logs yet.";
     $("log-meta").textContent = blog.exists
@@ -1395,7 +1395,7 @@
   async function triggerRefresh(scope = "local") {
     const btn = scope === "remote" ? $("btn-refresh-gdrive") : $("btn-refresh-local");
     if (btn) btn.disabled = true;
-    setBanner(scope === "remote" ? "Refreshing Google Drive & local status (~12s)…" : "Refreshing local snapshot…", "info");
+    setBanner(scope === "remote" ? "Refreshing Cloud Vault & local status…" : "Refreshing local snapshot…", "info");
     try {
       const res = await fetchJson("/api/actions/refresh", {
         method: "POST",
@@ -1412,7 +1412,7 @@
             if (!ov.actions.refresh_running) {
               clearInterval(pollId);
               if (btn) btn.disabled = false;
-              setBanner(ov.actions.last_action_message || "Google Drive refreshed.", "ok");
+              setBanner(ov.actions.last_action_message || "Cloud Vault refreshed.", "ok");
               await loadTabData();
             }
           } catch {
@@ -1501,19 +1501,19 @@
   const BACKUP_MODES = {
     local: {
       title: "Start Local-Only Backup?",
-      body: "Backs up all protected VPS trees to /var/backups/restic only. Google Drive is not touched.",
+      body: "Backs up all protected VPS trees to your local restic repo only. Your off-site Cloud Vault is not touched.",
       note: "Tag: manual-local · Low priority (nice 19 / ionice idle) · Protected by /run/vps-backup.lock",
       btn: "Start Local Backup",
     },
     gdrive: {
-      title: "Start Google Drive-Only Backup?",
+      title: "Start Off-Site Cloud Backup?",
       body: "Checks your 900 GiB safety cap and uploads an encrypted snapshot to rclone:gdrive:restic only.",
       note: "Tag: manual-gdrive · Dedicated Private OAuth · Protected by /run/vps-backup.lock",
-      btn: "Start GDrive Backup",
+      btn: "Start Cloud Backup",
     },
     all: {
-      title: "Start Full Backup (Local + GDrive)?",
-      body: "Runs /usr/local/sbin/vps-backup.sh — local vault first, then Google Drive immediately after if under 900 GiB.",
+      title: "Start Full Backup (Local + Cloud)?",
+      body: "Runs the local vault backup first, then your off-site Cloud Vault immediately after if under your configured quota cap.",
       note: "Tag: auto · Low priority (nice 19 / ionice idle) · Protected by /run/vps-backup.lock",
       btn: "Start All Backups",
     },

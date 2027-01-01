@@ -28,7 +28,7 @@ Open **http://127.0.0.1:8090** — every hostname, IP (`203.0.113.*`, `198.51.10
 ### Short-Form (60–75s Reel / TikTok / Short) Script
 * **0:00–0:05 (Hook):** *"Your fresh VPS gets attacked before you even finish installing Nginx. And in the era of AI-powered recon, bots don't sleep."*
 * **0:05–0:18 (Problem):** *"Most people either run SSH blind, install a bloated panel that runs as root on `0.0.0.0`, or blindly trust their VPS provider's paid backup add-on — which dies if the provider account gets locked."*
-* **0:18–0:42 (Reveal):** Show **Overview** → **Threat & Intrusion** → **Security Updates** → **Local & Google Drive Vaults** in `--demo` mode. Call out:
+* **0:18–0:42 (Reveal):** Show **Overview** → **Threat & Intrusion** → **Security Updates** → **Local & Cloud Vaults** in `--demo` mode. Call out:
   * Never binds to `0.0.0.0` (Tailscale + localhost only)
   * Web app never sees root secrets
   * Anti-lockout CrowdSec bans

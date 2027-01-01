@@ -277,14 +277,14 @@ window.OpsCharts = (() => {
             <text x="16" y="92" class="topo-mono">/var/backups/restic</text>
           </g>
 
-          <!-- Node 3B: Google Drive Vault -->
+          <!-- Node 3B: Off-Site Cloud Vault -->
           <g class="topo-node" data-nav="gdrive" transform="translate(498, 146)">
             <rect width="198" height="106" rx="10" class="topo-box" />
             <circle cx="18" cy="22" r="4.5" fill="${gdTone}" />
             <text x="30" y="26" class="topo-kicker">TIER 2 · OFF-SITE CLOUD</text>
             <text x="16" y="50" class="topo-title">${esc(gdSize)}</text>
             <text x="16" y="70" class="topo-meta">${gdSnaps} snapshot(s) · ${esc(gdAuth)}</text>
-            <text x="16" y="92" class="topo-mono">Cap: 900 GiB · rclone:gdrive</text>
+            <text x="16" y="92" class="topo-mono">rclone · 70+ providers</text>
           </g>
 
           <!-- Node 4: Recovery Staging -->
@@ -492,7 +492,7 @@ window.OpsCharts = (() => {
         <div class="run-bar-row">
           <div class="run-bar-head">
             <div class="run-bar-left">
-              <span class="badge ${badgeCls}">${esc(r.target === "gdrive" ? "Google Drive" : "Local")}</span>
+              <span class="badge ${badgeCls}">${esc(r.target === "gdrive" ? "Cloud" : "Local")}</span>
               <span class="mono">${esc(r.snapshot_id || "—")}</span>
               <span class="muted mono">${esc(r.completed_at || r.started_at || "—")}</span>
             </div>

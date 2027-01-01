@@ -113,7 +113,7 @@ Nexus Patrol **never binds to `0.0.0.0`**:
      restic -r /var/backups/restic init
    ```
 
-Next, follow **[GDRIVE_SETUP.md](GDRIVE_SETUP.md)** to add your encrypted off-site Google Drive vault and daily automated backup cron.
+Next, follow **[CLOUD_BACKUP_SETUP.md](CLOUD_BACKUP_SETUP.md)** to add your encrypted off-site cloud vault (70+ providers: B2, R2, S3, Wasabi, Hetzner, Google Drive, OneDrive, Dropbox, Nextcloud, SFTP, and more) and daily automated backup cron.
 
 ---
 
