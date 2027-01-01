@@ -12,28 +12,49 @@
 
 **Sleep better knowing your VPS is watched, hardened, backed up off-site, and recoverable without overwriting live files.**
 
-[Try the 60s Demo](#-try-it-in-60-seconds-no-root-required) · [Why Security Changed in the AI Era](#-why-nexus-patrol-matters-in-the-era-of-ai-threats) · [Provider vs. 3-2-1 Backups](#-why-you-cant-rely-only-on-your-vps-providers-backups) · [Screenshots](#-tour-the-console) · [Creator Kit](docs/CREATOR_KIT.md)
+[Try the 60s Demo](#-try-it-in-60-seconds-no-root-required) · [Threat Landscape](#-the-ai-era-threat-landscape) · [Nexus Desk OS War Room](#-companion-to-nexus-desk-os--the-vps-patrol-war-room) · [3-2-1 Backups](#-why-you-cant-rely-only-on-your-vps-providers-backups) · [Screenshots](#-tour-the-console) · [Creator Kit](docs/CREATOR_KIT.md)
 
 </div>
 
 ---
 
-## Why Nexus Patrol Matters in the Era of AI Threats
+## The AI-Era Threat Landscape
 
-A brand-new public VPS gets scanned within **minutes** of coming online. That used to mean noisy, dumb bot scripts guessing `admin/123456`. **Not anymore.**
+A freshly provisioned public VPS begins receiving automated SSH probes and exploit scans within **minutes** of coming online. In the past, that noise came from simple dictionary scripts. Today, **automated reconnaissance, distributed botnets, and agentic AI** have compressed the entire attack lifecycle beyond what manual SSH checks can keep up with.
 
-Today, automated and AI-assisted attackers:
+<img src="docs/threat-landscape.png" alt="Executive Threat Briefing — Global Cyber Threat Trends and 50-Day Exposure Window" width="100%" />
 
-* **Probe continuously across distributed subnets** — rotating `/24` ranges and IPv6 blocks to evade naive single-IP rate limits.
-* **Weaponize fresh CVEs in hours, not weeks** — firing exploit payloads at `/.env`, `wp-login.php`, PHP runtimes, reverse proxies, and Docker edges the moment a notice drops.
-* **Hunt for misconfigurations and forgotten dashboards** — especially heavy admin panels accidentally bound to `0.0.0.0` or running with full `root` credentials.
+### Four Structural Shifts Every VPS Operator Faces
 
-Most solo builders, indie hackers, and small teams are stuck between two bad choices:
+| Trend | Verified Evidence | What It Means for Your VPS |
+| :--- | :--- | :--- |
+| **Exploits overtook stolen passwords as #1 vector** | **31%** of confirmed breaches began with vulnerability exploitation (up from **20%** YoY), surpassing credential abuse (**13%**) for the first time in 19 years *(Verizon 2026 DBIR)* | Unpatched Nginx, PHP, OpenSSH, and Docker runtimes are now the primary front door. |
+| **Exploitation outpaces patching** | Mean time-to-exploit has compressed to **~−7 days** (in the wild *before* vendor patches ship), while median remediation slipped to **43 days** — and only **26%** of CISA KEVs were fully patched *(Mandiant M-Trends; Verizon 2026 DBIR)* | Waiting for a monthly maintenance window leaves a **~50-day exposure window**. |
+| **Public-facing app & AI-assisted discovery surge** | Vulnerability exploitation drove **40%** of incidents, with public-facing app attacks jumping **+44%** as attackers use AI tooling to map targets and discover flaws faster *(IBM X-Force Threat Intelligence Index)* | Hidden `/.env` files, forgotten admin panels, and `0.0.0.0` dashboards get found in minutes. |
+| **Relentless high-frequency brute force** | **97%+** of identity attacks are password spray / brute-force attempts; CrowdSec processes **60M+ attack signals daily** globally *(Microsoft Digital Defense Report; CrowdSec)* | A single exposed host routinely absorbs **thousands of automated login and exploit probes per day**, increasingly spread across rotating `/24` subnets to dodge single-IP limits. |
 
-1. **Fly blind over SSH** — hoping nothing broke, no disk filled up, no SSL expired, and no silent brute-force campaign is chewing on your server.
-2. **Install a heavy control panel** — pulling in gigabytes of containers, Node build chains, and a web server with root access to everything.
+### Why Nexus Patrol Exists
 
-**Nexus Patrol is the third option.** It is a razor-light, privilege-separated VPS command center (`fastapi`, `uvicorn`, `psutil` — **literally 3 Python dependencies**, zero Node build step) built so you can **see threats early, patch what matters first, and recover safely even on your worst day.**
+Most solo builders, indie hackers, and small teams are forced to choose between **flying blind over SSH** or installing a **bloated control panel running as `root` on `0.0.0.0`**.
+
+**Nexus Patrol is the disciplined third option:** a razor-light, privilege-separated console (`fastapi`, `uvicorn`, `psutil` — **3 Python dependencies**, zero Node build step) that gives you **machine-speed visibility, runtime intrusion defense, plain-English CVE triage, and provider-independent recovery.**
+
+---
+
+## Companion to Nexus Desk OS — The *VPS Patrol* War Room
+
+**Nexus Patrol** works standalone on any Ubuntu/Debian VPS — and becomes an **autonomous Security Operations Center (SOC)** when paired with **[Nexus Desk OS](https://github.com/nexusvantagelabs/nexusdesk-os)** (*open-source multi-agent operating system by [Nexus Vantage Labs](https://nexusvantagelabs.com)*).
+
+Inside **Nexus Desk OS**, you can spin up a dedicated **War Room** — such as **`VPS Patrol`** — where specialized AI agents (Sentinel, SOC Responder, Patch & Recovery Analyst) collaborate on your server's posture using **self-waking scheduled alarms**, **peer review**, and Nexus Patrol's **strictly guardrailed `vps-ops-cli` bridge**.
+
+<img src="docs/nexus-patrol-warroom-architecture.png" alt="Nexus Patrol x Nexus Desk OS War Room Reference Architecture" width="100%" />
+
+### Why This Pairing Works
+
+* **Zero Root Secret Exposure:** Agents only read redacted `status.json` telemetry via `vps-ops-cli` — never `/root/.config/rclone`, SSH keys, or backup passwords.
+* **Hard Anti-Lockout Guardrails:** Even autonomous containment cannot ban your host IP, private LAN, Tailscale CGNAT, or recent owner SSH IPs. Every ban returns a one-line `undo_cmd`.
+* **Human-in-the-Loop by Design:** Agents handle repetitive triage, `/24` burst correlation, and morning security digests — **you** retain final approval over OS upgrades, reboots, firewall changes, and staged restore promotions.
+* **Flexible Multi-Engine Ops:** Start with a single local model or combine your preferred CLI agents inside one persistent **`VPS Patrol`** War Room with instant WhatsApp/Telegram escalation.
 
 ---
 
