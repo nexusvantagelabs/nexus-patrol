@@ -1,0 +1,1754 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Nexus Patrol — VPS Infrastructure &amp; Security Console</title>
+  <meta name="color-scheme" content="dark" />
+  <script>
+    try {
+      const saved = localStorage.getItem("vps-ops-theme") || "slate";
+      const meta = document.querySelector('meta[name="color-scheme"]');
+      if (saved === "slate") {
+        document.documentElement.dataset.theme = "slate";
+        meta.content = "dark";
+      } else {
+        delete document.documentElement.dataset.theme;
+        meta.content = saved;
+      }
+    } catch {}
+  </script>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- Authentication Gate -->
+  <section class="auth-screen" id="auth-screen" aria-label="Sign in">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-emblem" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="3" y="4" width="18" height="6.5" rx="1.5"></rect>
+            <rect x="3" y="13.5" width="18" height="6.5" rx="1.5"></rect>
+            <circle cx="7" cy="7.25" r="1" fill="currentColor"></circle>
+            <circle cx="7" cy="16.75" r="1" fill="currentColor"></circle>
+            <line x1="11" y1="7.25" x2="17" y2="7.25"></line>
+            <line x1="11" y1="16.75" x2="17" y2="16.75"></line>
+          </svg>
+        </div>
+        <div>
+          <h1>Nexus Patrol</h1>
+          <p>Sign in to access telemetry, backups, and security ops</p>
+        </div>
+      </div>
+
+      <div id="auth-error" class="auth-error" role="alert" hidden></div>
+      <div id="auth-note" class="auth-note" role="status" hidden></div>
+
+      <form id="login-form" class="auth-form">
+        <div class="auth-field">
+          <label for="login-username">Username</label>
+          <input type="text" id="login-username" name="username" autocomplete="username" required autofocus />
+        </div>
+        <div class="auth-field">
+          <label for="login-password">Password</label>
+          <div class="pw-wrap">
+            <input type="password" id="login-password" name="password" autocomplete="current-password" required />
+            <button type="button" class="pw-toggle" id="btn-toggle-pw" aria-label="Show password" aria-pressed="false" title="Show password">
+              <svg class="icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+              <svg class="icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true" hidden>
+                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
+                <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
+                <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"></path>
+                <line x1="1" y1="1" x2="23" y2="23"></line>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <label class="auth-remember">
+          <input type="checkbox" id="login-remember" checked />
+          <span>Keep session signed in for 7 days</span>
+        </label>
+        <button type="submit" class="btn btn-primary" id="login-submit-btn" style="padding-block:0.58rem;">Sign In</button>
+        <div class="auth-divider" aria-hidden="true"><span>or</span></div>
+        <button type="button" class="btn btn-secondary auth-alt-btn" id="btn-start-otp">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true" style="inline-size:1rem;block-size:1rem;">
+            <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
+          </svg>
+          <span>Sign in with WhatsApp OTP</span>
+        </button>
+      </form>
+
+      <form id="otp-form" class="auth-form" hidden>
+        <div class="auth-field">
+          <label for="otp-code">6-digit WhatsApp Code</label>
+          <input type="text" id="otp-code" name="code" class="otp-input mono" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000" required />
+        </div>
+        <label class="auth-remember">
+          <input type="checkbox" id="otp-remember" checked />
+          <span>Keep session signed in for 7 days</span>
+        </label>
+        <button type="submit" class="btn btn-primary" id="otp-submit-btn" style="padding-block:0.58rem;">Verify &amp; Sign In</button>
+        <div class="otp-actions">
+          <button type="button" class="btn-link" id="btn-resend-otp" disabled>Resend code (60s)</button>
+          <button type="button" class="btn-link" id="btn-back-pw">Back to password</button>
+        </div>
+      </form>
+
+      <div class="auth-foot">
+        <span class="mono">Tailnet &amp; Localhost Only</span>
+        <div class="theme-switcher" role="group" aria-label="Color theme" style="inline-size:164px;">
+          <button type="button" class="theme-btn" data-theme="slate">Slate</button>
+          <button type="button" class="theme-btn" data-theme="dark">Dark</button>
+          <button type="button" class="theme-btn" data-theme="light">Light</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="workspace" id="workspace" hidden>
+    <!-- Left Sidebar Rail -->
+    <aside class="sidebar" id="sidebar" aria-label="Primary navigation">
+      <div class="sidebar-brand">
+        <div class="brand-emblem" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="3" y="4" width="18" height="6.5" rx="1.5"></rect>
+            <rect x="3" y="13.5" width="18" height="6.5" rx="1.5"></rect>
+            <circle cx="7" cy="7.25" r="1" fill="currentColor"></circle>
+            <circle cx="7" cy="16.75" r="1" fill="currentColor"></circle>
+            <line x1="11" y1="7.25" x2="17" y2="7.25"></line>
+            <line x1="11" y1="16.75" x2="17" y2="16.75"></line>
+          </svg>
+        </div>
+        <div class="brand-meta">
+          <div class="brand-title">Nexus VPS</div>
+          <div class="brand-sub mono" id="sidebar-host">hostname</div>
+        </div>
+        <button type="button" class="icon-btn mobile-only" id="btn-close-nav" aria-label="Close navigation">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+
+      <nav class="side-nav">
+        <div class="nav-group">
+          <div class="nav-group-label">Operations</div>
+          <button type="button" class="nav-item is-active" data-tab="overview">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg>
+            <span>Executive Overview</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="vps">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+            <span>Host Telemetry</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="fleet">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path></svg>
+            <span>Fleet &amp; Services</span>
+            <span class="nav-count mono" id="nav-docker-count">—</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-label">Resilience</div>
+          <button type="button" class="nav-item" data-tab="local">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
+            <span>Local Vault</span>
+            <span class="nav-count mono" id="nav-local-count">—</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="gdrive">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>
+            <span>Google Drive Vault</span>
+            <span class="nav-count mono" id="nav-gdrive-count">—</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="recovery">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
+            <span>Recovery &amp; Logs</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-label">Security &amp; Advisories</div>
+          <button type="button" class="nav-item" data-tab="alerts">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+            <span>Alerts Center</span>
+            <span class="nav-count mono" id="nav-alerts-count">0</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="threats">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+            <span>Threat &amp; Intrusion</span>
+            <span class="nav-count mono" id="nav-bans-count">—</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="updates">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            <span>Security Updates</span>
+            <span class="nav-count mono" id="nav-updates-count">—</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-label">Automation</div>
+          <button type="button" class="nav-item" data-tab="crons">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+            <span>Crons &amp; Timers</span>
+            <span class="nav-count mono" id="nav-cron-count">—</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-label">Documentation</div>
+          <button type="button" class="nav-item" data-tab="handbook">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>
+            <span>Operator Handbook</span>
+          </button>
+        </div>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="host-card">
+          <div class="host-card-row">
+            <span class="muted">Tailnet</span>
+            <span class="mono" id="sidebar-ip">—</span>
+          </div>
+          <div class="host-card-row">
+            <span class="muted">Uptime</span>
+            <span class="mono" id="sidebar-uptime">—</span>
+          </div>
+        </div>
+        <div class="theme-switcher" role="group" aria-label="Color theme">
+          <button type="button" class="theme-btn" data-theme="slate">Slate</button>
+          <button type="button" class="theme-btn" data-theme="dark">Dark</button>
+          <button type="button" class="theme-btn" data-theme="light">Light</button>
+        </div>
+        <div class="sidebar-user-row">
+          <span class="mono muted" id="sidebar-user">—</span>
+          <button type="button" class="btn btn-sm btn-secondary" id="btn-logout">Sign Out</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Stage -->
+    <div class="stage">
+      <header class="command-bar">
+        <div class="command-left">
+          <button type="button" class="icon-btn mobile-only" id="btn-open-nav" aria-label="Open navigation">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+          </button>
+          <div>
+            <h1 class="view-title" id="view-title">Executive Overview</h1>
+            <p class="view-subtitle" id="view-subtitle">Real-time operational posture, backup parity, and scheduled automation</p>
+          </div>
+        </div>
+
+        <div class="command-right">
+          <span class="status-pill" id="snapshot-pill" title="Root status collector freshness (updates every 5 min)">
+            <span class="dot dot-muted"></span>
+            <span id="snapshot-pill-text">Syncing…</span>
+          </span>
+          <label class="toggle-chip" title="Toggle 10-second live refresh">
+            <input type="checkbox" id="auto-refresh-toggle" checked />
+            <span>Live 10s</span>
+          </label>
+          <button type="button" class="btn btn-secondary" id="btn-refresh-local">Refresh</button>
+          <div class="backup-btn-group" role="group" aria-label="Instant manual backup trigger" title="Start an immediate one-off manual backup now (independent of 03:00 schedule)">
+            <span class="btn-group-label" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+              Run Backup Now:
+            </span>
+            <button type="button" class="btn btn-ghost btn-group-item" data-backup-mode="local" title="Instant manual backup to Local /var/backups/restic only">Local</button>
+            <button type="button" class="btn btn-ghost btn-group-item" data-backup-mode="gdrive" title="Instant manual backup to Google Drive only">GDrive</button>
+            <button type="button" class="btn btn-primary btn-group-item" data-backup-mode="all" title="Instant manual backup to Local + Google Drive">All</button>
+          </div>
+          <button type="button" class="icon-btn" id="btn-quick-help" title="Operator Handbook &amp; Shortcuts (?)" aria-label="Open Operator Handbook">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+          </button>
+        </div>
+      </header>
+
+      <div id="status-banner" class="status-banner" role="status" aria-live="polite" hidden>
+        <span id="status-banner-text"></span>
+        <button type="button" class="banner-close" id="btn-dismiss-banner" aria-label="Dismiss notification">&times;</button>
+      </div>
+
+      <main class="content">
+        <!-- ==================== 1. EXECUTIVE OVERVIEW ==================== -->
+        <section class="tab-panel is-active" data-panel="overview" aria-label="Executive Overview">
+          <div id="overview-alerts" class="alerts-stack"></div>
+
+          <!-- Top KPI Metric Strip -->
+          <div class="kpi-strip">
+            <article class="kpi-tile">
+              <div class="kpi-top"><span class="kpi-label">CPU Load</span><span class="badge" id="ov-cpu-badge">—</span></div>
+              <div class="kpi-val mono" id="ov-cpu-val">—</div>
+              <div class="kpi-sub mono" id="ov-cpu-sub">Load avg —</div>
+            </article>
+            <article class="kpi-tile">
+              <div class="kpi-top"><span class="kpi-label">Memory</span><span class="badge" id="ov-mem-badge">—</span></div>
+              <div class="kpi-val mono" id="ov-mem-val">—</div>
+              <div class="kpi-sub mono" id="ov-mem-sub">— / —</div>
+            </article>
+            <article class="kpi-tile">
+              <div class="kpi-top"><span class="kpi-label">Root Storage</span><span class="badge" id="ov-disk-badge">—</span></div>
+              <div class="kpi-val mono" id="ov-disk-val">—</div>
+              <div class="kpi-sub mono" id="ov-disk-sub">— free</div>
+            </article>
+            <article class="kpi-tile">
+              <div class="kpi-top"><span class="kpi-label">Local Vault</span><span class="badge" id="ov-local-badge">—</span></div>
+              <div class="kpi-val mono" id="ov-local-val">—</div>
+              <div class="kpi-sub mono" id="ov-local-sub">— snapshots</div>
+            </article>
+            <article class="kpi-tile">
+              <div class="kpi-top"><span class="kpi-label">Google Drive Vault</span><span class="badge" id="ov-gdrive-badge">—</span></div>
+              <div class="kpi-val mono" id="ov-gdrive-val">—</div>
+              <div class="kpi-sub mono" id="ov-gdrive-sub">of 900 GiB cap</div>
+            </article>
+          </div>
+
+          <!-- Executive Readiness + Telemetry Chart -->
+          <div class="grid-asymmetric">
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Operational Readiness</h2>
+                  <p class="panel-desc">6-pillar composite infrastructure posture</p>
+                </div>
+              </div>
+              <div id="ov-health-gauge"></div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Host Telemetry Trend</h2>
+                  <p class="panel-desc">Persisted SQLite time-series (15s resolution)</p>
+                </div>
+                <div class="toolbar">
+                  <div class="seg-group" id="ov-metric-toggle" role="group" aria-label="Telemetry metric">
+                    <button type="button" class="seg-btn is-active" data-metric="compute">Compute</button>
+                    <button type="button" class="seg-btn" data-metric="network">Network</button>
+                  </div>
+                  <div class="seg-group" id="ov-window-toggle" role="group" aria-label="Time window">
+                    <button type="button" class="seg-btn" data-window="5m">5m</button>
+                    <button type="button" class="seg-btn is-active" data-window="1h">1h</button>
+                    <button type="button" class="seg-btn" data-window="6h">6h</button>
+                    <button type="button" class="seg-btn" data-window="24h">24h</button>
+                  </div>
+                </div>
+              </div>
+              <div id="ov-telemetry-chart"></div>
+            </section>
+          </div>
+
+          <!-- Bespoke Live Architecture Topology Infographic -->
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Backup &amp; Disaster Recovery Topology</h2>
+                <p class="panel-desc">Live dataflow from VPS source trees through encrypted deduplication to dual-tier vaults and staged recovery</p>
+              </div>
+              <button type="button" class="btn btn-sm btn-secondary" data-jump="handbook">Read Architecture Guide</button>
+            </div>
+            <div id="ov-architecture-svg"></div>
+          </section>
+
+          <!-- 3-Column Visual Analytics -->
+          <div class="grid-3">
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Disk Allocation (/)</h2>
+                  <p class="panel-desc">Proportional footprint on root volume</p>
+                </div>
+              </div>
+              <div id="ov-storage-donut"></div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Container Fleet</h2>
+                  <p class="panel-desc">Live Docker stack distribution</p>
+                </div>
+                <button type="button" class="btn btn-sm btn-secondary" data-jump="fleet">Inspect</button>
+              </div>
+              <div id="ov-docker-donut"></div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Recent Backup Efficiency</h2>
+                  <p class="panel-desc">Raw scanned vs deduplicated stored GiB</p>
+                </div>
+                <button type="button" class="btn btn-sm btn-secondary" data-jump="recovery">Full Log</button>
+              </div>
+              <div id="ov-runs-chart"></div>
+            </section>
+          </div>
+
+          <!-- Bottom Operational Row -->
+          <div class="grid-2">
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Next Scheduled Runs</h2>
+                  <p class="panel-desc">Upcoming cron jobs and systemd timers</p>
+                </div>
+                <button type="button" class="btn btn-sm btn-secondary" data-jump="crons">24h Schedule</button>
+              </div>
+              <ul class="upcoming-list" id="ov-upcoming-list"></ul>
+            </section>
+
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>SSL Certificates &amp; Pipeline Metadata</h2>
+                  <p class="panel-desc">TLS validity and daily backup cadence</p>
+                </div>
+              </div>
+              <div class="ssl-list" id="ov-ssl-list"></div>
+              <div class="divider"></div>
+              <dl class="meta-grid" id="ov-backup-meta"></dl>
+            </section>
+          </div>
+        </section>
+
+        <!-- ==================== 2. HOST TELEMETRY ==================== -->
+        <section class="tab-panel" data-panel="vps" aria-label="Host Telemetry" hidden>
+          <div class="grid-2">
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Compute History (CPU &amp; RAM)</h2>
+                  <p class="panel-desc" id="vps-uptime">—</p>
+                </div>
+                <div class="seg-group" id="vps-window-toggle" role="group" aria-label="Telemetry range">
+                  <button type="button" class="seg-btn" data-window="5m">5m</button>
+                  <button type="button" class="seg-btn is-active" data-window="1h">1h</button>
+                  <button type="button" class="seg-btn" data-window="6h">6h</button>
+                  <button type="button" class="seg-btn" data-window="24h">24h</button>
+                </div>
+              </div>
+              <div id="vps-compute-chart"></div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Network Throughput (RX / TX)</h2>
+                  <p class="panel-desc mono" id="vps-net-rate">—</p>
+                </div>
+              </div>
+              <div id="vps-network-chart"></div>
+            </section>
+          </div>
+
+          <div class="grid-2">
+            <section class="panel">
+              <div class="panel-head"><h2>Per-Core Utilization &amp; Load Average</h2></div>
+              <div class="cores-grid" id="vps-cores-grid"></div>
+              <div class="divider"></div>
+              <div class="stat-row" id="vps-load-row"></div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-head"><h2>Memory, Swap &amp; Cumulative I/O</h2></div>
+              <div class="meter-stack" id="vps-mem-meters"></div>
+              <div class="divider"></div>
+              <div class="stat-row" id="vps-net-totals"></div>
+            </section>
+          </div>
+
+          <section class="panel">
+            <div class="panel-head"><h2>Mounted Disk Partitions</h2></div>
+            <div class="disk-grid" id="vps-disks-grid"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Top Processes</h2>
+                <p class="panel-desc">Sorted by resident memory (RSS)</p>
+              </div>
+            </div>
+            <div tabindex="0" role="region" aria-labelledby="procs-caption" class="table-wrapper">
+              <table class="data-table">
+                <caption id="procs-caption" class="sr-only">Top processes by memory usage</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Process</th>
+                    <th scope="col">PID</th>
+                    <th scope="col">User</th>
+                    <th scope="col">CPU %</th>
+                    <th scope="col">RAM %</th>
+                    <th scope="col">RSS</th>
+                  </tr>
+                </thead>
+                <tbody id="procs-tbody"></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
+        <!-- ==================== 3. FLEET & SERVICES ==================== -->
+        <section class="tab-panel" data-panel="fleet" aria-label="Fleet and Services" hidden>
+          <div class="grid-2">
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Systemd Services</h2>
+                  <p class="panel-desc">Core infrastructure, security, and application daemons</p>
+                </div>
+              </div>
+              <div class="service-chip-grid" id="vps-services-grid"></div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>TLS / Let's Encrypt Certificates</h2>
+                  <p class="panel-desc">Auto-renewed via certbot.timer</p>
+                </div>
+              </div>
+              <div class="ssl-list" id="vps-ssl-list"></div>
+            </section>
+          </div>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <div class="panel-title-row">
+                  <h2>Docker Containers</h2>
+                  <span class="panel-count-pill mono" id="fleet-panel-count" title="Matches Fleet &amp; Services sidebar badge">—</span>
+                </div>
+                <p class="panel-desc">Click any container row to inspect published ports and metadata</p>
+              </div>
+              <div class="toolbar">
+                <div class="seg-group" id="docker-stack-filters" role="group" aria-label="Filter containers by stack">
+                  <button type="button" class="seg-btn is-active" data-stack="all">All</button>
+                  <button type="button" class="seg-btn" data-stack="Mailcow">Mailcow</button>
+                  <button type="button" class="seg-btn" data-stack="Supabase">Supabase</button>
+                  <button type="button" class="seg-btn" data-stack="Other">Other</button>
+                </div>
+                <input type="search" class="search-input" id="docker-search" placeholder="Search containers…" aria-label="Search Docker containers" />
+              </div>
+            </div>
+            <div tabindex="0" role="region" aria-labelledby="docker-caption" class="table-wrapper">
+              <table class="data-table">
+                <caption id="docker-caption" class="sr-only">Docker containers running on the VPS</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" class="col-idx">#</th>
+                    <th scope="col">Container</th>
+                    <th scope="col">Stack</th>
+                    <th scope="col">State</th>
+                    <th scope="col">Health</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Image</th>
+                  </tr>
+                </thead>
+                <tbody id="docker-tbody"></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
+        <!-- ==================== 4. LOCAL VAULT ==================== -->
+        <section class="tab-panel" data-panel="local" aria-label="Local Vault" hidden>
+          <div class="kpi-strip kpi-strip-4">
+            <article class="kpi-tile">
+              <div class="kpi-top"><span class="kpi-label">Local Restic Repo</span><span class="badge" id="loc-repo-badge">—</span></div>
+              <div class="kpi-val mono" id="loc-repo-size">—</div>
+              <div class="kpi-sub mono" id="loc-repo-path">/var/backups/restic</div>
+            </article>
+            <article class="kpi-tile kpi-linked" id="kpi-loc-snaps">
+              <div class="kpi-top"><span class="kpi-label">Restic Snapshots</span><span class="badge" id="loc-snap-badge">—</span></div>
+              <div class="kpi-val-row">
+                <div class="kpi-val mono" id="loc-snap-count">—</div>
+                <span class="match-chip" title="This figure feeds the Local Vault sidebar badge">● Sidebar badge</span>
+              </div>
+              <div class="kpi-sub mono" id="loc-snap-latest">Latest: —</div>
+            </article>
+            <article class="kpi-tile">
+              <div class="kpi-top"><span class="kpi-label">Lock State</span></div>
+              <div class="kpi-val mono" id="loc-lock-count">—</div>
+              <div class="kpi-sub mono" id="loc-running-state">Idle</div>
+            </article>
+            <article class="kpi-tile">
+              <div class="kpi-top"><span class="kpi-label">Workspace Archives</span></div>
+              <div class="kpi-val mono" id="loc-app-total">—</div>
+              <div class="kpi-sub mono" id="loc-app-files">— files</div>
+            </article>
+          </div>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <div class="panel-title-row">
+                  <h2>Local Restic Snapshots</h2>
+                  <span class="panel-count-pill mono" id="loc-panel-count" title="Matches Local Vault sidebar badge">—</span>
+                </div>
+                <p class="panel-desc">Fast on-disk rollback points — click Stage Restore on any row to extract safely</p>
+              </div>
+              <div class="toolbar">
+                <button type="button" class="btn btn-sm btn-secondary" id="btn-refresh-local-2">Rescan Local</button>
+                <button type="button" class="btn btn-sm btn-secondary" data-restore-source="local" data-restore-id="latest">Stage Restore</button>
+                <button type="button" class="btn btn-sm btn-primary" data-backup-mode="local">Backup Local</button>
+              </div>
+            </div>
+            <div id="loc-restic-error" class="inline-notice" hidden></div>
+            <div tabindex="0" role="region" aria-labelledby="loc-snaps-caption" class="table-wrapper">
+              <table class="data-table table-snapshots">
+                <caption id="loc-snaps-caption" class="sr-only">Local restic backup snapshots</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" class="col-idx">#</th>
+                    <th scope="col">Snapshot ID</th>
+                    <th scope="col">Timestamp</th>
+                    <th scope="col">Host</th>
+                    <th scope="col">Tags</th>
+                    <th scope="col">Paths</th>
+                    <th scope="col" class="col-action">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="loc-snaps-tbody"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Retention &amp; Deduplication Policy</h2>
+                <p class="panel-desc">Pruned automatically every Sunday — subsequent snapshots only store changed chunks</p>
+              </div>
+            </div>
+            <div id="loc-retention-svg"></div>
+          </section>
+
+          <div class="grid-2">
+            <section class="panel">
+              <div class="panel-head"><h2>Protected Backup Paths</h2></div>
+              <ul class="path-list" id="loc-candidate-paths"></ul>
+            </section>
+            <section class="panel">
+              <div class="panel-head"><h2>Exclusion Rules (/etc/restic/excludes.txt)</h2></div>
+              <div class="tag-cloud" id="loc-excludes-list"></div>
+            </section>
+          </div>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Local Workspace &amp; App Archives</h2>
+                <p class="panel-desc">Standalone snapshots and project archives across host directories</p>
+              </div>
+              <div class="toolbar">
+                <select class="select-input" id="archive-dir-select" aria-label="Filter backup directory"></select>
+                <input type="search" class="search-input" id="archive-search" placeholder="Search archives…" aria-label="Search local archives" />
+              </div>
+            </div>
+            <div class="archive-group-strip" id="archive-group-strip"></div>
+            <div tabindex="0" role="region" aria-labelledby="archives-caption" class="table-wrapper">
+              <table class="data-table">
+                <caption id="archives-caption" class="sr-only">Local workspace backup archive files</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">File</th>
+                    <th scope="col">Directory</th>
+                    <th scope="col">Size</th>
+                    <th scope="col">Modified</th>
+                  </tr>
+                </thead>
+                <tbody id="archives-tbody"></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
+        <!-- ==================== 5. GOOGLE DRIVE VAULT ==================== -->
+        <section class="tab-panel" data-panel="gdrive" aria-label="Google Drive Vault" hidden>
+          <div id="gd-api-ok" class="callout callout-ok" role="status" hidden>
+            <strong>Dedicated Google Cloud OAuth Client Active</strong> — Your <code>gdrive:</code> remote uses your private Desktop app <code>client_id</code> with dedicated Google Drive API rate limits.
+          </div>
+
+          <div id="gd-api-reminder" class="callout callout-warn" role="note" hidden>
+            <div class="callout-head">
+              <span class="badge badge-warn">Action Reminder</span>
+              <strong>Create your own Google Cloud API project for dedicated rate limits</strong>
+            </div>
+            <p>Your remote is using rclone's shared <code>client_id</code> (subject to tighter throttling from 1 April 2027). Create a private OAuth Desktop app in <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer">Google Cloud Console</a> and run <code>sudo rclone --config /root/.config/rclone/rclone.conf config update gdrive</code>.</p>
+          </div>
+
+          <div id="gd-notices" class="alerts-stack"></div>
+
+          <div class="kpi-strip kpi-strip-4">
+            <article class="kpi-tile">
+              <div class="kpi-top"><span class="kpi-label">Off-Site Vault Size</span><span class="badge" id="gd-status-badge">—</span></div>
+              <div class="kpi-val mono" id="gd-used-val">—</div>
+              <div class="kpi-sub mono" id="gd-cap-sub">of 900 GiB cap</div>
+            </article>
+            <article class="kpi-tile">
+              <div class="kpi-top"><span class="kpi-label">Drive Available</span><span class="badge" id="gd-oauth-badge">—</span></div>
+              <div class="kpi-val mono" id="gd-quota-free">—</div>
+              <div class="kpi-sub mono" id="gd-quota-sub">Free of —</div>
+            </article>
+            <article class="kpi-tile kpi-linked" id="kpi-gd-snaps">
+              <div class="kpi-top"><span class="kpi-label">Remote Snapshots</span></div>
+              <div class="kpi-val-row">
+                <div class="kpi-val mono" id="gd-snap-count">—</div>
+                <span class="match-chip" title="This figure feeds the Google Drive Vault sidebar badge">● Sidebar badge</span>
+              </div>
+              <div class="kpi-sub mono" id="gd-snap-latest">Latest: —</div>
+            </article>
+            <article class="kpi-tile">
+              <div class="kpi-top"><span class="kpi-label">Cloud Objects</span></div>
+              <div class="kpi-val mono" id="gd-obj-count">—</div>
+              <div class="kpi-sub mono" id="gd-cache-sub">Checked: —</div>
+            </article>
+          </div>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Capacity &amp; Safety Cap Allocation</h2>
+                <p class="panel-desc">900 GiB automated upload ceiling + total 5.00 TiB Google Drive account breakdown</p>
+              </div>
+              <button type="button" class="btn btn-sm btn-secondary" id="btn-refresh-gdrive">Refresh GDrive (~12s)</button>
+            </div>
+            <div id="gd-quota-graphic"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <div class="panel-title-row">
+                  <h2>Google Drive Restic Snapshots</h2>
+                  <span class="panel-count-pill mono" id="gd-panel-count" title="Matches Google Drive Vault sidebar badge">—</span>
+                </div>
+                <p class="panel-desc">Encrypted off-site snapshots stored in <code>rclone:gdrive:restic</code></p>
+              </div>
+              <div class="toolbar">
+                <button type="button" class="btn btn-sm btn-secondary" data-restore-source="gdrive" data-restore-id="latest">Stage Restore</button>
+                <button type="button" class="btn btn-sm btn-secondary" data-backup-mode="gdrive">Backup GDrive</button>
+                <button type="button" class="btn btn-sm btn-primary" data-backup-mode="all">Backup All</button>
+              </div>
+            </div>
+            <div tabindex="0" role="region" aria-labelledby="gd-snaps-caption" class="table-wrapper">
+              <table class="data-table table-snapshots">
+                <caption id="gd-snaps-caption" class="sr-only">Google Drive restic backup snapshots</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" class="col-idx">#</th>
+                    <th scope="col">Snapshot ID</th>
+                    <th scope="col">Timestamp</th>
+                    <th scope="col">Host</th>
+                    <th scope="col">Tags</th>
+                    <th scope="col">Paths</th>
+                    <th scope="col" class="col-action">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="gd-snaps-tbody"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Logged Backup Performance &amp; Compression</h2>
+                <p class="panel-desc">Parsed from <code>/var/log/vps-backup.log</code></p>
+              </div>
+            </div>
+            <div id="gd-runs-chart"></div>
+          </section>
+        </section>
+
+        <!-- ==================== 6. RECOVERY & LOGS ==================== -->
+        <section class="tab-panel" data-panel="recovery" aria-label="Recovery and Logs" hidden>
+          <div class="grid-2">
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Staged Restores (/var/backups/restore-staging)</h2>
+                  <p class="panel-desc">Safe isolated extractions — live system paths are never overwritten</p>
+                </div>
+                <div class="toolbar">
+                  <span class="badge" id="restore-status-badge">Idle</span>
+                  <button type="button" class="btn btn-sm btn-primary" data-restore-source="local" data-restore-id="latest">Stage from Local</button>
+                  <button type="button" class="btn btn-sm btn-secondary" data-restore-source="gdrive" data-restore-id="latest">Stage from GDrive</button>
+                </div>
+              </div>
+              <div id="staged-restores-list" class="ssl-list"></div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Staged Restore Log</h2>
+                  <p class="panel-desc mono">/var/log/vps-restore.log</p>
+                </div>
+              </div>
+              <pre class="log-viewer" id="restore-log-viewer" tabindex="0">No staged restore logs yet.</pre>
+            </section>
+          </div>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>VPS Backup Log</h2>
+                <p class="panel-desc mono" id="log-meta">/var/log/vps-backup.log</p>
+              </div>
+              <div class="toolbar">
+                <input type="search" class="search-input" id="log-search" placeholder="Filter log lines…" aria-label="Filter backup log lines" />
+              </div>
+            </div>
+            <pre class="log-viewer" id="backup-log-viewer" tabindex="0">No log entries yet.</pre>
+          </section>
+        </section>
+
+        <!-- ==================== 7. ALERTS CENTER ==================== -->
+        <section class="tab-panel" data-panel="alerts" aria-label="Alerts Center" hidden>
+          <div class="kpi-strip kpi-strip-4">
+            <article class="kpi-tile kpi-linked" id="kpi-al-total">
+              <div class="kpi-top"><span class="kpi-label">Active Alerts</span></div>
+              <div class="kpi-val-row">
+                <div class="kpi-val mono" id="al-total">0</div>
+                <span class="match-chip" id="chip-al-total" title="This figure feeds the Alerts Center sidebar badge">● Sidebar badge</span>
+              </div>
+              <div class="kpi-sub">Resources, security &amp; updates</div>
+            </article>
+            <article class="kpi-tile">
+              <div class="kpi-top"><span class="kpi-label">Critical</span><span class="badge badge-err">Action</span></div>
+              <div class="kpi-val mono" id="al-crit">0</div>
+              <div class="kpi-sub">Immediate attention needed</div>
+            </article>
+            <article class="kpi-tile">
+              <div class="kpi-top"><span class="kpi-label">Warnings</span><span class="badge badge-warn">Review</span></div>
+              <div class="kpi-val mono" id="al-warn">0</div>
+              <div class="kpi-sub">Thresholds &amp; security notices</div>
+            </article>
+            <article class="kpi-tile">
+              <div class="kpi-top"><span class="kpi-label">Advisories</span><span class="badge badge-info">Info</span></div>
+              <div class="kpi-val mono" id="al-info">0</div>
+              <div class="kpi-sub">Operational &amp; defense events</div>
+            </article>
+          </div>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <div class="panel-title-row">
+                  <h2>Resource &amp; Security Alerts</h2>
+                  <span class="panel-count-pill mono" id="al-panel-count" title="Matches Alerts Center sidebar badge">—</span>
+                </div>
+                <p class="panel-desc">Consolidated triage across CPU/disk thresholds, Docker/systemd health, backups, SSL, CrowdSec, and APT security patches</p>
+              </div>
+              <div class="seg-group" id="alerts-cat-filters" role="group" aria-label="Filter alerts by category">
+                <button type="button" class="seg-btn is-active" data-cat="all">All</button>
+                <button type="button" class="seg-btn" data-cat="security">Security</button>
+                <button type="button" class="seg-btn" data-cat="resource">Resources</button>
+                <button type="button" class="seg-btn" data-cat="updates">Updates</button>
+                <button type="button" class="seg-btn" data-cat="backup">Backups</button>
+              </div>
+            </div>
+            <div id="alerts-center-list" class="alerts-stack"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Active Host Defense Controls</h2>
+                <p class="panel-desc">Live status of firewalls, intrusion detection, and automated security patching on this VPS</p>
+              </div>
+              <button type="button" class="btn btn-sm btn-secondary" data-jump="threats">Open Threat &amp; Intrusion</button>
+            </div>
+            <div id="alerts-controls-grid" class="service-chip-grid"></div>
+          </section>
+        </section>
+
+        <!-- ==================== 8. THREAT & INTRUSION ==================== -->
+        <section class="tab-panel" data-panel="threats" aria-label="Threat and Intrusion" hidden>
+          <div class="kpi-strip kpi-strip-4">
+            <article class="kpi-tile kpi-linked" id="kpi-th-bans">
+              <div class="kpi-top"><span class="kpi-label">CrowdSec Active Bans</span><span class="badge badge-ok" id="th-cs-badge">Active</span></div>
+              <div class="kpi-val-row">
+                <div class="kpi-val mono" id="th-active-bans">—</div>
+                <span class="match-chip" id="chip-th-bans" title="This figure feeds the Threat &amp; Intrusion sidebar badge (CrowdSec + Fail2Ban)">● Sidebar badge</span>
+              </div>
+              <div class="kpi-sub mono" id="th-alerts-sub">— recent alerts</div>
+            </article>
+            <article class="kpi-tile">
+              <div class="kpi-top"><span class="kpi-label">Fail2Ban Jails</span><span class="badge badge-info" id="th-f2b-badge">sshd · xrdp</span></div>
+              <div class="kpi-val mono" id="th-f2b-banned">—</div>
+              <div class="kpi-sub mono" id="th-f2b-sub">— total banned ever</div>
+            </article>
+            <article class="kpi-tile">
+              <div class="kpi-top"><span class="kpi-label">SSH Failed Attempts</span><span class="badge badge-info" id="th-ssh-port-badge">SSH</span></div>
+              <div class="kpi-val mono" id="th-ssh-fails">—</div>
+              <div class="kpi-sub mono" id="th-ssh-sub">Persistent SQLite ledger (90d)</div>
+            </article>
+            <article class="kpi-tile">
+              <div class="kpi-top"><span class="kpi-label">Nginx Exploit Probes</span></div>
+              <div class="kpi-val mono" id="th-web-probes">—</div>
+              <div class="kpi-sub mono">/.env, wp-login, phpunit, RCE</div>
+            </article>
+          </div>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Quick Ban IP / Subnet (Immediate CrowdSec Block)</h2>
+                <p class="panel-desc">Block any attacking IPv4, IPv6, or <code>/24</code>–<code>/32</code> CIDR immediately — or click <strong>Ban IP / Ban Subnet</strong> on any row below (SSH, CrowdSec, or Nginx Exploit Probes)</p>
+              </div>
+              <form id="quick-ban-form" class="toolbar">
+                <input type="text" id="quick-ban-input" class="search-input mono" placeholder="e.g. 203.0.113.42 or 198.51.100.0/24" aria-label="IP or CIDR to ban" required />
+                <button type="submit" class="btn btn-sm btn-danger">Ban Now</button>
+              </form>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>24-Hour Intrusion Activity (CrowdSec)</h2>
+                <p class="panel-desc">Hourly penetration &amp; probing attempts detected on this VPS over the past 24 hours</p>
+              </div>
+            </div>
+            <div id="th-timeline-chart"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Recommended Actions &amp; Risk Advisor (Plain English)</h2>
+                <p class="panel-desc">Clear guidance on what each threat means, what to do, pros &amp; cons, and the risk if ignored</p>
+              </div>
+            </div>
+            <div id="th-advice-grid" class="advice-grid"></div>
+          </section>
+
+          <div class="grid-3">
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Top Attack Scenarios</h2>
+                  <p class="panel-desc">CrowdSec signatures triggered</p>
+                </div>
+              </div>
+              <div id="th-scenarios-chart"></div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Top Source Countries</h2>
+                  <p class="panel-desc">GeoIP origin of blocked actors</p>
+                </div>
+              </div>
+              <div id="th-countries-chart"></div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Top Probed Web Paths</h2>
+                  <p class="panel-desc">Exploit targets scanned in Nginx</p>
+                </div>
+              </div>
+              <div id="th-paths-chart"></div>
+            </section>
+          </div>
+
+          <div class="grid-2">
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <div class="panel-title-row">
+                    <h2>Active CrowdSec IP Bans</h2>
+                    <span class="panel-count-pill mono" id="th-bans-panel-count" title="Active CrowdSec bans">—</span>
+                  </div>
+                  <p class="panel-desc">Currently blocked at nftables/firewall bouncer</p>
+                </div>
+              </div>
+              <div tabindex="0" role="region" aria-labelledby="bans-cap" class="table-wrapper">
+                <table class="data-table">
+                  <caption id="bans-cap" class="sr-only">Currently active CrowdSec IP bans</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col" class="col-idx">#</th>
+                      <th scope="col">IP Address</th>
+                      <th scope="col">Country</th>
+                      <th scope="col">Scenario</th>
+                      <th scope="col">Remaining</th>
+                      <th scope="col">ASN / Org</th>
+                      <th scope="col" class="col-action">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody id="th-bans-tbody"></tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Recent Accepted SSH Logins &amp; Fail2Ban</h2>
+                  <p class="panel-desc">Audit authorized access alongside brute-force jails</p>
+                </div>
+              </div>
+              <div id="th-f2b-list" class="ssl-list" style="margin-block-end:0.8rem;"></div>
+              <div tabindex="0" role="region" aria-labelledby="ssh-cap" class="table-wrapper">
+                <table class="data-table">
+                  <caption id="ssh-cap" class="sr-only">Recent accepted SSH sessions</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">User</th>
+                      <th scope="col">Source IP</th>
+                      <th scope="col">Method</th>
+                      <th scope="col">Timestamp</th>
+                    </tr>
+                  </thead>
+                  <tbody id="th-ssh-tbody"></tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <div class="panel-title-row">
+                  <h2>Recorded Failed SSH Attempts (Persistent Ledger)</h2>
+                  <span class="panel-count-pill mono" id="th-ssh-panel-count" title="Recorded rows shown / total">—</span>
+                </div>
+                <p class="panel-desc">Every failed SSH login, invalid username, and pre-auth probe saved in SQLite (survives log rotation for 90 days)</p>
+              </div>
+              <div class="toolbar">
+                <div class="seg-group" id="ssh-cat-filters" role="group" aria-label="Filter SSH failed attempts">
+                  <button type="button" class="seg-btn is-active" data-sshcat="all">All</button>
+                  <button type="button" class="seg-btn" data-sshcat="password">Password/Key</button>
+                  <button type="button" class="seg-btn" data-sshcat="invalid_user">Invalid User</button>
+                  <button type="button" class="seg-btn" data-sshcat="probe">Pre-Auth Probe</button>
+                </div>
+                <input type="search" class="search-input" id="ssh-fail-search" placeholder="Search IP, user, reason…" aria-label="Search failed SSH attempts" />
+              </div>
+            </div>
+            <div class="grid-3" style="margin-block-end:0.85rem;">
+              <div class="guide-box">
+                <h3>24-Hour Failed SSH Activity</h3>
+                <div id="th-ssh-24h-chart"></div>
+              </div>
+              <div class="guide-box">
+                <h3>7-Day Failed SSH Trend</h3>
+                <div id="th-ssh-7d-chart"></div>
+              </div>
+              <div class="guide-box">
+                <h3>SSH Failure Categories</h3>
+                <div id="th-ssh-cat-donut"></div>
+              </div>
+            </div>
+
+            <div class="guide-box" style="margin-block-end:0.85rem;">
+              <div class="panel-head" style="margin-block-end:0.65rem;">
+                <div>
+                  <h3>Distributed Brute-Force &amp; Coordinated Campaign Estimator</h3>
+                  <p class="panel-desc">Detects multi-IP attacks from shared <code>/24</code> (IPv4) or <code>/32</code> (IPv6) subnets, synchronized burst timing, and identical probe fingerprints that single-IP Fail2Ban rules miss</p>
+                </div>
+                <span class="badge" id="th-campaign-badge">—</span>
+              </div>
+              <div id="th-campaigns-grid" class="campaign-grid"></div>
+            </div>
+
+            <div class="grid-2" style="margin-block-end:0.85rem;">
+              <div class="guide-box">
+                <h3>Top Attacking SSH IPs</h3>
+                <div id="th-ssh-ips-chart"></div>
+              </div>
+              <div class="guide-box">
+                <h3>Top Targeted SSH Usernames</h3>
+                <div id="th-ssh-users-chart"></div>
+              </div>
+            </div>
+            <div tabindex="0" role="region" aria-labelledby="ssh-fail-cap" class="table-wrapper">
+              <table class="data-table">
+                <caption id="ssh-fail-cap" class="sr-only">Persistent ledger of all failed SSH login attempts</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" class="col-idx">#</th>
+                    <th scope="col">Source IP</th>
+                    <th scope="col">Category</th>
+                    <th scope="col">Username</th>
+                    <th scope="col">Reason / Details</th>
+                    <th scope="col">Timestamp</th>
+                    <th scope="col" class="col-action">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="th-ssh-fail-tbody"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <div class="panel-title-row">
+                  <h2>Past &amp; Current Intrusion Attempts (CrowdSec Alert Log)</h2>
+                  <span class="panel-count-pill mono" id="th-alerts-panel-count" title="Displayed CrowdSec alerts">—</span>
+                </div>
+                <p class="panel-desc">Last 40 penetration, RCE, and scanning alerts caught on this server</p>
+              </div>
+              <input type="search" class="search-input" id="th-alert-search" placeholder="Filter IP, scenario, ASN…" aria-label="Filter intrusion alerts" />
+            </div>
+            <div tabindex="0" role="region" aria-labelledby="th-alerts-cap" class="table-wrapper">
+              <table class="data-table">
+                <caption id="th-alerts-cap" class="sr-only">Recent CrowdSec security alerts</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" class="col-idx">#</th>
+                    <th scope="col">Source IP</th>
+                    <th scope="col">Scenario</th>
+                    <th scope="col">Country</th>
+                    <th scope="col">ASN / Org</th>
+                    <th scope="col">Events</th>
+                    <th scope="col">Timestamp</th>
+                    <th scope="col" class="col-action">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="th-alerts-tbody"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <div class="panel-title-row">
+                  <h2>Recent Nginx Web Exploit Probes</h2>
+                  <span class="panel-count-pill mono" id="th-probes-panel-count" title="Displayed Nginx web exploit probes">—</span>
+                </div>
+                <p class="panel-desc">Suspicious requests logged across Nginx virtual hosts</p>
+              </div>
+            </div>
+            <div tabindex="0" role="region" aria-labelledby="probes-cap" class="table-wrapper">
+              <table class="data-table">
+                <caption id="probes-cap" class="sr-only">Recent web exploit probe attempts</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" class="col-idx">#</th>
+                    <th scope="col">Probed Path</th>
+                    <th scope="col">Source IP</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Log</th>
+                    <th scope="col">Time</th>
+                    <th scope="col" class="col-action">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="th-probes-tbody"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- Cyber-Defense Crons Checklist (Item 6) -->
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Cyber-Defense Crons &amp; Automated Protection</h2>
+                <p class="panel-desc">What already protects your VPS automatically vs recommended hardening crons you can add</p>
+              </div>
+            </div>
+            <div class="playbook-grid">
+              <article class="playbook-card">
+                <div class="playbook-kicker">Already Active</div>
+                <h3>CrowdSec + Fail2Ban + UFW + Unattended-Upgrades</h3>
+                <p class="muted" style="margin:0;font-size:0.8rem;">Your VPS already runs real-time intrusion detection (CrowdSec + Firewall Bouncer), SSH/XRDP brute-force banning (Fail2Ban), UFW firewall, and automatic Ubuntu security patching (`apt-daily-upgrade.timer`).</p>
+              </article>
+              <article class="playbook-card">
+                <div class="playbook-kicker">Recommended Cron #1 · Daily 04:15</div>
+                <h3>CrowdSec Hub &amp; Threat Signature Auto-Update</h3>
+                <p class="muted" style="margin:0;font-size:0.8rem;">Keeps CVE parsers (like new PHP/Nginx/SSH exploits) fresh daily so CrowdSec blocks zero-day scanners automatically.</p>
+                <div class="cmd-block">
+                  <code>15 4 * * * root /usr/bin/cscli hub update &amp;&amp; /usr/bin/cscli hub upgrade &amp;&amp; /usr/bin/systemctl reload crowdsec</code>
+                  <button type="button" class="copy-btn" data-copy="15 4 * * * root /usr/bin/cscli hub update && /usr/bin/cscli hub upgrade && /usr/bin/systemctl reload crowdsec">Copy</button>
+                </div>
+              </article>
+              <article class="playbook-card">
+                <div class="playbook-kicker">Recommended Cron #2 · Daily 04:30</div>
+                <h3>Rootkit &amp; Malware Integrity Scan (rkhunter)</h3>
+                <p class="muted" style="margin:0;font-size:0.8rem;">Detects modified system binaries, hidden processes, and webshells; alerts only when warnings occur.</p>
+                <div class="cmd-block">
+                  <code>30 4 * * * root /usr/bin/rkhunter --cronjob --report-warnings-only</code>
+                  <button type="button" class="copy-btn" data-copy="30 4 * * * root /usr/bin/rkhunter --cronjob --report-warnings-only">Copy</button>
+                </div>
+              </article>
+              <article class="playbook-card">
+                <div class="playbook-kicker">Recommended Cron #3 · Weekly Sun 05:00</div>
+                <h3>Backup Integrity &amp; Ransomware Recovery Check</h3>
+                <p class="muted" style="margin:0;font-size:0.8rem;">Verifies 5% of encrypted restic data chunks weekly so you know backups are intact and clean if an attack ever happens.</p>
+                <div class="cmd-block">
+                  <code>0 5 * * 0 root RESTIC_PASSWORD_FILE=/root/.config/restic/password restic -r /var/backups/restic check --read-data-subset=5%</code>
+                  <button type="button" class="copy-btn" data-copy="0 5 * * 0 root RESTIC_PASSWORD_FILE=/root/.config/restic/password restic -r /var/backups/restic check --read-data-subset=5%">Copy</button>
+                </div>
+              </article>
+            </div>
+          </section>
+
+          <!-- Real-Time Global Cyberattack Maps (Item 7) -->
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Real-Time Global Cyberattack Maps &amp; Threat Feeds</h2>
+                <p class="panel-desc">Live worldwide threat telemetry and official vulnerability intelligence portals</p>
+              </div>
+            </div>
+            <div class="map-grid">
+              <a class="map-card" href="https://cybermap.kaspersky.com/" target="_blank" rel="noopener noreferrer">
+                <div class="map-card-top"><span>Kaspersky Cyberthreat Map</span><span class="badge badge-info">Live Map</span></div>
+                <p>Real-time global malware, exploit, and network intrusion visualization.</p>
+              </a>
+              <a class="map-card" href="https://threatmap.checkpoint.com/" target="_blank" rel="noopener noreferrer">
+                <div class="map-card-top"><span>Check Point ThreatMap</span><span class="badge badge-info">Live Map</span></div>
+                <p>Live attack origins, targets, and top exploited industries worldwide.</p>
+              </a>
+              <a class="map-card" href="https://threatmap.fortiguard.com/" target="_blank" rel="noopener noreferrer">
+                <div class="map-card-top"><span>Fortinet FortiGuard Map</span><span class="badge badge-info">Live Map</span></div>
+                <p>Streaming global intrusion, botnet, and IPS sensor activity.</p>
+              </a>
+              <a class="map-card" href="https://radar.cloudflare.com/security-and-attacks" target="_blank" rel="noopener noreferrer">
+                <div class="map-card-top"><span>Cloudflare Radar Attacks</span><span class="badge badge-ok">L3–L7 Intel</span></div>
+                <p>Real-time DDoS, HTTP bot traffic, and web exploit trends globally.</p>
+              </a>
+              <a class="map-card" href="https://livethreatmap.radware.com/" target="_blank" rel="noopener noreferrer">
+                <div class="map-card-top"><span>Radware Live Threat Map</span><span class="badge badge-info">Live Map</span></div>
+                <p>Live volumetric DDoS and application-layer cyberattack tracking.</p>
+              </a>
+              <a class="map-card" href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" target="_blank" rel="noopener noreferrer">
+                <div class="map-card-top"><span>CISA KEV Catalog</span><span class="badge badge-err">Active CVEs</span></div>
+                <p>Authoritative US CISA list of actively exploited zero-days &amp; CVEs.</p>
+              </a>
+              <a class="map-card" href="https://ubuntu.com/security/notices" target="_blank" rel="noopener noreferrer">
+                <div class="map-card-top"><span>Ubuntu Security Notices</span><span class="badge badge-warn">OS Patches</span></div>
+                <p>Official Ubuntu 24.04 LTS security patches (PHP, Nginx, Kernel, OpenSSL).</p>
+              </a>
+              <a class="map-card" href="https://nvd.nist.gov/" target="_blank" rel="noopener noreferrer">
+                <div class="map-card-top"><span>NIST NVD Database</span><span class="badge">CVE Search</span></div>
+                <p>CVSS severity scores and technical details for any CVE identifier.</p>
+              </a>
+            </div>
+          </section>
+        </section>
+
+        <!-- ==================== 9. SECURITY UPDATES & ADVISORIES ==================== -->
+        <section class="tab-panel" data-panel="updates" aria-label="Security Updates and Advisories" hidden>
+          <div id="upd-reboot-callout" class="callout callout-warn" hidden>
+            <strong>System Reboot Required</strong> — Kernel or core shared libraries were upgraded. Schedule a clean maintenance reboot to activate them.
+          </div>
+
+          <div class="kpi-strip kpi-strip-4">
+            <article class="kpi-tile kpi-linked" id="kpi-upd-total">
+              <div class="kpi-top"><span class="kpi-label">Upgradable Packages</span></div>
+              <div class="kpi-val-row">
+                <div class="kpi-val mono" id="upd-total">—</div>
+                <span class="match-chip" id="chip-upd-total" title="This figure feeds the Security Updates sidebar badge">● Sidebar badge</span>
+              </div>
+              <div class="kpi-sub">APT Ubuntu 24.04 + third-party</div>
+            </article>
+            <article class="kpi-tile">
+              <div class="kpi-top"><span class="kpi-label">Security Pocket</span><span class="badge" id="upd-sec-badge">—</span></div>
+              <div class="kpi-val mono" id="upd-sec">—</div>
+              <div class="kpi-sub">Ubuntu noble-security patches</div>
+            </article>
+            <article class="kpi-tile">
+              <div class="kpi-top"><span class="kpi-label">Priority Stack Updates</span></div>
+              <div class="kpi-val mono" id="upd-crit">—</div>
+              <div class="kpi-sub">PHP, Nginx, CrowdSec, OpenSSL, GPG</div>
+            </article>
+            <article class="kpi-tile">
+              <div class="kpi-top"><span class="kpi-label">Live CVE Feeds</span><span class="badge badge-ok">CISA + USN</span></div>
+              <div class="kpi-val mono" id="upd-kev-count">—</div>
+              <div class="kpi-sub mono" id="upd-adv-age">Cached 6h · stack-filtered</div>
+            </article>
+          </div>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <div class="panel-title-row">
+                  <h2>Recommended Host Package Upgrades</h2>
+                  <span class="panel-count-pill mono" id="upd-panel-count" title="Matches Security Updates sidebar badge">—</span>
+                </div>
+                <p class="panel-desc">Live <code>apt list --upgradable</code> with plain-English risk impact and direct CVE / security news links</p>
+              </div>
+              <div class="toolbar">
+                <div class="seg-group" id="upd-pkg-filters" role="group" aria-label="Filter packages">
+                  <button type="button" class="seg-btn is-active" data-filter="all">All</button>
+                  <button type="button" class="seg-btn" data-filter="priority">Priority / Security</button>
+                </div>
+                <button type="button" class="copy-btn" data-copy="sudo apt update && sudo apt upgrade -y">Copy Manual Cmd</button>
+                <button type="button" class="btn btn-sm btn-primary" id="btn-open-update-modal">Run Safe Update Now</button>
+              </div>
+            </div>
+            <div tabindex="0" role="region" aria-labelledby="upd-pkg-cap" class="table-wrapper">
+              <table class="data-table">
+                <caption id="upd-pkg-cap" class="sr-only">Upgradable Ubuntu system packages with security impact</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Package</th>
+                    <th scope="col">Priority</th>
+                    <th scope="col">Installed → Available</th>
+                    <th scope="col">What Could Happen If Unpatched</th>
+                    <th scope="col">Advisories &amp; News</th>
+                  </tr>
+                </thead>
+                <tbody id="upd-pkgs-tbody"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>System Update Execution Log (/var/log/vps-update.log)</h2>
+                <p class="panel-desc">Live output when triggered via "Run Safe Update Now" — manual SSH command remains available anytime</p>
+              </div>
+              <span class="badge" id="upd-run-badge">Idle</span>
+            </div>
+            <pre class="log-viewer" id="upd-log-viewer" tabindex="0">No dashboard-triggered system updates run yet.</pre>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Breaking Security News &amp; Exploit Trackers</h2>
+                <p class="panel-desc">Real-world incident reporting on newly disclosed PHP, Linux, Nginx, OpenSSL, and Docker exploits</p>
+              </div>
+            </div>
+            <div class="map-grid">
+              <a class="map-card" href="https://thehackernews.com/" target="_blank" rel="noopener noreferrer">
+                <div class="map-card-top"><span>The Hacker News</span><span class="badge badge-warn">Daily News</span></div>
+                <p>Breaking coverage of active zero-days, PHP/Linux exploits, and ransomware campaigns.</p>
+              </a>
+              <a class="map-card" href="https://www.bleepingcomputer.com/news/security/" target="_blank" rel="noopener noreferrer">
+                <div class="map-card-top"><span>BleepingComputer Security</span><span class="badge badge-warn">Exploit Alerts</span></div>
+                <p>Fast technical writeups on what happens when newly disclosed CVEs are exploited.</p>
+              </a>
+              <a class="map-card" href="https://www.cisa.gov/news-events/cybersecurity-advisories" target="_blank" rel="noopener noreferrer">
+                <div class="map-card-top"><span>CISA Advisories</span><span class="badge badge-err">Official Alerts</span></div>
+                <p>Urgent government advisories on vulnerabilities actively abused in the wild.</p>
+              </a>
+              <a class="map-card" href="https://ubuntu.com/security/notices" target="_blank" rel="noopener noreferrer">
+                <div class="map-card-top"><span>Ubuntu Security Notices</span><span class="badge badge-info">Ubuntu 24.04</span></div>
+                <p>Exact CVE details and fixed package versions for Ubuntu Noble servers.</p>
+              </a>
+            </div>
+          </section>
+
+          <div class="grid-2">
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>CISA Known Exploited Vulnerabilities (Stack-Matched)</h2>
+                  <p class="panel-desc">Real-time CISA KEV feed filtered for PHP, OpenSSL, Nginx, Linux, Docker, Chrome, Postgres, Redis, Mail</p>
+                </div>
+                <button type="button" class="btn btn-sm btn-secondary" id="btn-refresh-advisories">Refresh Feeds</button>
+              </div>
+              <div id="upd-kev-list" class="advisory-list"></div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Ubuntu Security Notices (Live USN Feed)</h2>
+                  <p class="panel-desc">Official Canonical advisories prioritized for installed server software</p>
+                </div>
+              </div>
+              <div id="upd-usn-list" class="advisory-list"></div>
+            </section>
+          </div>
+        </section>
+
+        <!-- ==================== 10. CRONS & TIMERS ==================== -->
+        <section class="tab-panel" data-panel="crons" aria-label="Crons and Timers" hidden>
+          <div class="kpi-strip kpi-strip-4">
+            <article class="kpi-tile kpi-linked" id="kpi-cr-total">
+              <div class="kpi-top"><span class="kpi-label">Total Schedules</span></div>
+              <div class="kpi-val-row">
+                <div class="kpi-val mono" id="cr-total">—</div>
+                <span class="match-chip" title="This figure feeds the Crons &amp; Timers sidebar badge">● Sidebar badge</span>
+              </div>
+              <div class="kpi-sub mono" id="cr-tz">Server timezone</div>
+            </article>
+            <article class="kpi-tile">
+              <div class="kpi-top"><span class="kpi-label">User Crontabs</span></div>
+              <div class="kpi-val mono" id="cr-user">—</div>
+              <div class="kpi-sub">Per-user spool jobs</div>
+            </article>
+            <article class="kpi-tile">
+              <div class="kpi-top"><span class="kpi-label">System Cron</span></div>
+              <div class="kpi-val mono" id="cr-system">—</div>
+              <div class="kpi-sub">/etc/cron.*</div>
+            </article>
+            <article class="kpi-tile">
+              <div class="kpi-top"><span class="kpi-label">Systemd Timers</span></div>
+              <div class="kpi-val mono" id="cr-timers">—</div>
+              <div class="kpi-sub">Active OS timers</div>
+            </article>
+          </div>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>24-Hour Automation Schedule Distribution</h2>
+                <p class="panel-desc">Hourly cron density across server time — green highlights your 03:00 VPS backup window</p>
+              </div>
+            </div>
+            <div id="cron-heatmap"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <div class="panel-title-row">
+                  <h2>All Scheduled Jobs</h2>
+                  <span class="panel-count-pill mono" id="cr-panel-count" title="Matches Crons &amp; Timers sidebar badge">—</span>
+                </div>
+                <p class="panel-desc">Click any row to inspect the complete command and execution details</p>
+              </div>
+              <div class="toolbar">
+                <div class="seg-group" id="cron-source-filters" role="group" aria-label="Filter schedules by source">
+                  <button type="button" class="seg-btn is-active" data-source="all">All</button>
+                  <button type="button" class="seg-btn" data-source="user">User</button>
+                  <button type="button" class="seg-btn" data-source="cron.d">cron.d</button>
+                  <button type="button" class="seg-btn" data-source="periodic">Periodic</button>
+                  <button type="button" class="seg-btn" data-source="systemd-timer">Timers</button>
+                </div>
+                <input type="search" class="search-input" id="cron-search" placeholder="Search commands, users…" aria-label="Search scheduled jobs" />
+              </div>
+            </div>
+            <div tabindex="0" role="region" aria-labelledby="crons-caption" class="table-wrapper">
+              <table class="data-table">
+                <caption id="crons-caption" class="sr-only">All system cron jobs, user crontabs, and systemd timers</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" class="col-idx">#</th>
+                    <th scope="col">Command / Unit</th>
+                    <th scope="col">Source</th>
+                    <th scope="col">User</th>
+                    <th scope="col">Schedule</th>
+                    <th scope="col">Next Run</th>
+                    <th scope="col">Origin</th>
+                  </tr>
+                </thead>
+                <tbody id="crons-tbody"></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
+        <!-- ==================== 8. OPERATOR HANDBOOK & HELP ==================== -->
+        <section class="tab-panel" data-panel="handbook" aria-label="Operator Handbook and Help" hidden>
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Operator Handbook &amp; Recovery Playbook</h2>
+                <p class="panel-desc">Architecture blueprint, rollback procedures, management commands, and operational FAQ</p>
+              </div>
+              <input type="search" class="search-input" id="handbook-search" placeholder="Filter guide &amp; FAQ…" aria-label="Filter handbook topics" />
+            </div>
+
+            <div class="handbook-grid-2">
+              <div class="guide-box">
+                <h3>Security &amp; Privilege Separation</h3>
+                <p class="muted">The web dashboard never runs as root and never holds your restic password or Google Drive tokens. All privileged work crosses a 7-token systemd boundary.</p>
+                <div id="hb-security-svg"></div>
+              </div>
+              <div class="guide-box">
+                <h3>Backup Schedule &amp; Retention Lifecycle</h3>
+                <p class="muted">Every day at <strong>03:00 AM</strong>, Local runs first, followed immediately by Google Drive (capped at 900 GiB). Every Sunday, older snapshots are pruned automatically.</p>
+                <div id="hb-retention-svg"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Step-by-Step Recovery Playbooks -->
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Rollback &amp; Disaster Recovery Playbooks</h2>
+                <p class="panel-desc">Follow these verified procedures — always restore to staging first, inspect, then promote to live</p>
+              </div>
+            </div>
+            <div class="playbook-grid">
+              <article class="playbook-card" data-hb-item>
+                <div class="playbook-kicker">Scenario 1 · Everyday</div>
+                <h3>Restore a Single File or Project Folder</h3>
+                <ol>
+                  <li>Open <strong>Local Vault</strong> and click <strong>Stage Restore</strong> on a snapshot (e.g. <code>latest</code>).</li>
+                  <li>Set <strong>Include path filter</strong> to the exact folder (e.g. <code>/var/www/myapp</code> or <code>/etc/nginx</code>).</li>
+                  <li>Verify extracted files under <code>/var/backups/restore-staging/</code>, then copy only what you need:</li>
+                </ol>
+                <div class="cmd-block">
+                  <code>sudo ls -la /var/backups/restore-staging/ &amp;&amp; sudo cp -a /var/backups/restore-staging/&lt;folder&gt;/var/www/... /var/www/...</code>
+                  <button type="button" class="copy-btn" data-copy="sudo ls -la /var/backups/restore-staging/">Copy</button>
+                </div>
+              </article>
+
+              <article class="playbook-card" data-hb-item>
+                <div class="playbook-kicker">Scenario 2 · Config</div>
+                <h3>Roll Back Nginx or System Config Safely</h3>
+                <ol>
+                  <li>Use <strong>Stage Restore</strong> with include filter <code>/etc/nginx</code>.</li>
+                  <li>Compare staged config against live with <code>diff -ru</code> before replacing.</li>
+                  <li>Always validate Nginx syntax before reloading:</li>
+                </ol>
+                <div class="cmd-block">
+                  <code>sudo nginx -t &amp;&amp; sudo systemctl reload nginx</code>
+                  <button type="button" class="copy-btn" data-copy="sudo nginx -t && sudo systemctl reload nginx">Copy</button>
+                </div>
+              </article>
+
+              <article class="playbook-card" data-hb-item>
+                <div class="playbook-kicker">Scenario 3 · Containers</div>
+                <h3>Roll Back Docker Compose Volumes</h3>
+                <ol>
+                  <li>Stage-restore <code>/var/lib/docker/volumes</code> or your stack directory under <code>/opt</code>.</li>
+                  <li><strong>Stop the target stack first</strong> — never overwrite a running database live.</li>
+                  <li>Swap the volume data, then bring the stack back up and verify health in <strong>Fleet &amp; Services</strong>.</li>
+                </ol>
+                <div class="cmd-block">
+                  <code>cd /opt/&lt;your-stack&gt; &amp;&amp; sudo docker compose down</code>
+                  <button type="button" class="copy-btn" data-copy="sudo docker compose down">Copy</button>
+                </div>
+              </article>
+
+              <article class="playbook-card" data-hb-item>
+                <div class="playbook-kicker">Scenario 4 · Disaster Recovery</div>
+                <h3>Full Bare-Metal Rebuild from Google Drive</h3>
+                <ol>
+                  <li>On a fresh Ubuntu VPS, install <code>restic</code> and <code>rclone</code>.</li>
+                  <li>Restore your <code>rclone.conf</code> and restic password file from your offline password manager.</li>
+                  <li>List snapshots and extract to <code>/var/backups/restore-staging</code>:</li>
+                </ol>
+                <div class="cmd-block">
+                  <code>sudo RCLONE_CONFIG=/root/.config/rclone/rclone.conf RESTIC_PASSWORD_FILE=/root/.config/restic/password restic -r rclone:gdrive:restic snapshots</code>
+                  <button type="button" class="copy-btn" data-copy="sudo RCLONE_CONFIG=/root/.config/rclone/rclone.conf RESTIC_PASSWORD_FILE=/root/.config/restic/password restic -r rclone:gdrive:restic snapshots">Copy</button>
+                </div>
+              </article>
+            </div>
+          </section>
+
+          <!-- Quick Management Commands -->
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Quick Management Commands (<code>systemctl</code>)</h2>
+                <p class="panel-desc">Not needed day-to-day — use only for troubleshooting or after updating Nexus Patrol</p>
+              </div>
+            </div>
+            <div class="cmd-grid">
+              <div class="cmd-card" data-hb-item>
+                <div class="cmd-card-title">Check Dashboard &amp; Collector Health</div>
+                <p class="muted">When the page won't load or the Snapshot pill shows stale/missing.</p>
+                <div class="cmd-block">
+                  <code>sudo systemctl status vps-dashboard.service vps-dashboard-collect.timer</code>
+                  <button type="button" class="copy-btn" data-copy="sudo systemctl status vps-dashboard.service vps-dashboard-collect.timer">Copy</button>
+                </div>
+              </div>
+              <div class="cmd-card" data-hb-item>
+                <div class="cmd-card-title">Inspect Web Server Logs</div>
+                <p class="muted">When a button fails or the service reports an error.</p>
+                <div class="cmd-block">
+                  <code>sudo journalctl -u vps-dashboard.service -n 50 --no-pager</code>
+                  <button type="button" class="copy-btn" data-copy="sudo journalctl -u vps-dashboard.service -n 50 --no-pager">Copy</button>
+                </div>
+              </div>
+              <div class="cmd-card" data-hb-item>
+                <div class="cmd-card-title">Inspect Collector Logs</div>
+                <p class="muted">When restic, cloud backup, or SSL status stops updating.</p>
+                <div class="cmd-block">
+                  <code>sudo journalctl -u vps-dashboard-collect.service -n 50 --no-pager</code>
+                  <button type="button" class="copy-btn" data-copy="sudo journalctl -u vps-dashboard-collect.service -n 50 --no-pager">Copy</button>
+                </div>
+              </div>
+              <div class="cmd-card" data-hb-item>
+                <div class="cmd-card-title">Re-install After Code Edits</div>
+                <p class="muted">Syncs scripts, systemd units, venv dependencies, and restarts cleanly.</p>
+                <div class="cmd-block">
+                  <code>sudo bash install.sh</code>
+                  <button type="button" class="copy-btn" data-copy="sudo bash install.sh">Copy</button>
+                </div>
+              </div>
+              <div class="cmd-card" data-hb-item>
+                <div class="cmd-card-title">Watch Live Backup Output</div>
+                <p class="muted">Stream real-time output while a manual or 03:00 backup runs.</p>
+                <div class="cmd-block">
+                  <code>sudo tail -f /var/log/vps-backup.log</code>
+                  <button type="button" class="copy-btn" data-copy="sudo tail -f /var/log/vps-backup.log">Copy</button>
+                </div>
+              </div>
+              <div class="cmd-card" data-hb-item>
+                <div class="cmd-card-title">Clean Old Staged Restores</div>
+                <p class="muted">Free disk space after you finish verifying and copying restored files.</p>
+                <div class="cmd-block">
+                  <code>sudo ls -lh /var/backups/restore-staging/</code>
+                  <button type="button" class="copy-btn" data-copy="sudo ls -lh /var/backups/restore-staging/">Copy</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Accessible FAQ & Glossary Accordion -->
+          <section class="panel accordion" aria-labelledby="faq-heading">
+            <div class="panel-head">
+              <div>
+                <h2 id="faq-heading">Operational FAQ &amp; Glossary</h2>
+                <p class="panel-desc">Multiple sections can stay open simultaneously for side-by-side reference</p>
+              </div>
+            </div>
+
+            <details data-hb-item open>
+              <summary>What is the difference between the Local, GDrive, and All backup buttons?</summary>
+              <div class="details-body">
+                <p><strong>Local</strong> runs <code>vps-backup-mode local</code> and writes only to <code>/var/backups/restic</code> (tag <code>manual-local</code>). <strong>GDrive</strong> runs <code>vps-backup-mode gdrive</code> and uploads only to <code>rclone:gdrive:restic</code> while enforcing your <code>900 GiB</code> safety cap (tag <code>manual-gdrive</code>). <strong>All</strong> runs the exact same <code>/usr/local/sbin/vps-backup.sh</code> script used by your 03:00 AM cron: Local first, then Google Drive immediately after.</p>
+              </div>
+            </details>
+
+            <details data-hb-item>
+              <summary>Will keeping 17 snapshots multiply my 29.8 GiB usage by 17?</summary>
+              <div class="details-body">
+                <p>No. <code>restic</code> is content-addressed and deduplicated. Snapshot #1 stored ~29.8 GiB (compressed from ~123 GiB raw). Every subsequent snapshot only stores newly added or modified data blocks — typically tens to hundreds of megabytes on normal days.</p>
+              </div>
+            </details>
+
+            <details data-hb-item>
+              <summary>Why does the backup log appear quiet while Google Drive is uploading?</summary>
+              <div class="details-body">
+                <p>When <code>restic</code> writes to a non-interactive log file rather than a terminal, it suppresses its live percentage bar and prints the final file/byte/duration summary once the snapshot commits. You can click <strong>Refresh GDrive</strong> on the Google Drive Vault tab to see uploaded bytes climb while a transfer is in progress.</p>
+              </div>
+            </details>
+
+            <details data-hb-item>
+              <summary>Which directories are included in Restic backups?</summary>
+              <div class="details-body">
+                <p>Paths listed in <code>CANDIDATE_PATHS</code> (by default <code>/home</code>, <code>/opt</code>, <code>/var/www</code>, <code>/usr/local</code>, <code>/etc</code>, <code>/root</code>, and <code>/var/lib/docker/volumes</code>) are backed up if present. Recreatable caches and dependencies listed in <code>/etc/restic/excludes.txt</code> (such as <code>node_modules</code>, <code>.venv</code>, <code>__pycache__</code>, and <code>.cache</code>) are skipped.</p>
+              </div>
+            </details>
+
+            <details data-hb-item>
+              <summary>What happens if I click a backup button while another backup is already running?</summary>
+              <div class="details-body">
+                <p>Both systemd active-unit checks and <code>flock -n /run/vps-backup.lock</code> prevent overlapping runs safely. The second request exits cleanly without corrupting either repository.</p>
+              </div>
+            </details>
+
+            <details data-hb-item>
+              <summary>How is the 100-point Operational Readiness score calculated?</summary>
+              <div class="details-body">
+                <p>Every point is transparent and auditable: <strong>Compute &amp; Memory (20)</strong>, <strong>Disk Headroom (15)</strong>, <strong>Fleet &amp; Services (20)</strong>, <strong>Local Vault (15)</strong>, <strong>Off-Site Vault (20 — includes Private OAuth bonus)</strong>, and <strong>SSL &amp; Collector Freshness (10)</strong>.</p>
+              </div>
+            </details>
+          </section>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Native Modal Dialog: Confirm Manual Backup -->
+  <dialog id="backup-confirm-dialog" closedby="any" aria-labelledby="backup-dialog-title">
+    <h1 id="backup-dialog-title">Trigger VPS Backup?</h1>
+    <p class="dialog-body" id="backup-dialog-body"></p>
+    <p class="dialog-note" id="backup-dialog-note"></p>
+    <form method="dialog" class="dialog-actions">
+      <button type="submit" value="cancel" class="btn btn-secondary" autofocus>Cancel</button>
+      <button type="submit" value="run" class="btn btn-primary" id="backup-dialog-confirm-btn">Start Backup</button>
+    </form>
+  </dialog>
+
+  <!-- Native Modal Dialog: Stage Restore -->
+  <dialog id="restore-dialog" closedby="any" aria-labelledby="restore-dialog-title">
+    <h1 id="restore-dialog-title">Stage Restore Snapshot</h1>
+    <p class="dialog-body">
+      Safely extracts files from <span class="badge badge-info" id="restore-source-badge">Local</span> snapshot <code id="restore-snap-label">latest</code> into a staging folder under <code>/var/backups/restore-staging/</code>.
+    </p>
+    <form id="restore-form" class="dialog-form">
+      <label class="field-label" for="restore-snapshot-input">Snapshot ID</label>
+      <input type="text" id="restore-snapshot-input" class="search-input field-full mono" placeholder="latest or 8-64 hex id" required />
+
+      <label class="field-label" for="restore-include-input">Include path filter (optional)</label>
+      <input type="text" id="restore-include-input" class="search-input field-full mono" placeholder="/var/www/myapp or /etc/nginx" />
+      <p class="dialog-note">Leave blank to extract the full snapshot. <strong>Never overwrites live files</strong> — inspect and copy back manually once verified.</p>
+      <div class="dialog-actions">
+        <button type="button" id="restore-cancel-btn" class="btn btn-secondary" autofocus>Cancel</button>
+        <button type="submit" class="btn btn-primary">Start Stage Restore</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Native Modal Dialog: Confirm Safe System Update -->
+  <dialog id="update-confirm-dialog" closedby="any" aria-labelledby="update-dialog-title">
+    <h1 id="update-dialog-title">Run Safe System Update Now?</h1>
+    <p class="dialog-body">
+      Runs <code>apt-get update &amp;&amp; apt-get upgrade -y</code> in non-interactive safe mode (preserves your existing config files and never removes packages or auto-reboots the VPS).
+    </p>
+    <div class="advice-pros-cons" style="margin-block:0.65rem 0.9rem;">
+      <div class="pc-box pc-pro">
+        <strong>Pros</strong>
+        <span>Patches known security flaws in 1 click without SSH and refreshes the dashboard automatically when done.</span>
+      </div>
+      <div class="pc-box pc-con">
+        <strong>Cons &amp; Risk</strong>
+        <span>Upgraded services (e.g. CrowdSec or PHP-FPM) restart for 1–3 seconds. Always good to have a fresh Local backup first.</span>
+      </div>
+    </div>
+    <p class="dialog-note">Prefer manual control? Copy <code>sudo apt update &amp;&amp; sudo apt upgrade -y</code> instead.</p>
+    <form method="dialog" class="dialog-actions">
+      <button type="submit" value="cancel" class="btn btn-secondary" autofocus>Cancel</button>
+      <button type="submit" value="run" class="btn btn-primary">Start Safe Update</button>
+    </form>
+  </dialog>
+
+  <!-- Native Modal Dialog: Confirm CrowdSec Ban / Unban -->
+  <dialog id="ban-confirm-dialog" closedby="any" aria-labelledby="ban-dialog-title">
+    <h1 id="ban-dialog-title">Ban IP / Subnet via CrowdSec?</h1>
+    <p class="dialog-body" id="ban-dialog-body">
+      Adds a firewall block decision in CrowdSec (immediately enforced by <code>crowdsec-firewall-bouncer</code>).
+    </p>
+    <form id="ban-form" class="dialog-form">
+      <div class="field-label">Target IP / CIDR</div>
+      <div class="cmd-block"><code id="ban-target-display">—</code></div>
+
+      <div id="ban-duration-wrap">
+        <label class="field-label" for="ban-duration-select">Ban Duration</label>
+        <select id="ban-duration-select" class="select-input field-full">
+          <option value="4h">4 hours (short cooldown)</option>
+          <option value="24h" selected>24 hours (recommended)</option>
+          <option value="72h">72 hours (3 days)</option>
+          <option value="168h">168 hours (7 days)</option>
+        </select>
+      </div>
+
+      <p class="dialog-note" style="margin-block:0.45rem 0.7rem;">
+        Anti-lockout active: loopback, private LAN, Tailscale (<code>100.64.0.0/10</code>), VPS IP, and your own client IP can never be banned. You can unban anytime from <strong>Active CrowdSec IP Bans</strong>.
+      </p>
+      <div class="dialog-actions">
+        <button type="button" id="ban-cancel-btn" class="btn btn-secondary" autofocus>Cancel</button>
+        <button type="submit" class="btn btn-danger" id="ban-confirm-btn">Ban Now</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Native Modal Dialog: Detail Inspector -->
+  <dialog id="detail-dialog" closedby="any" aria-labelledby="detail-dialog-title">
+    <div class="dialog-head">
+      <h1 id="detail-dialog-title">Details</h1>
+      <form method="dialog">
+        <button type="submit" value="close" class="btn btn-sm btn-secondary">Close</button>
+      </form>
+    </div>
+    <div id="detail-dialog-content" class="detail-content"></div>
+  </dialog>
+
+  <script src="/static/charts.js" defer></script>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

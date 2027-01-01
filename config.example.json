@@ -1,0 +1,43 @@
+{
+  "app_name": "Nexus Patrol",
+  "port": 8090,
+  "bind_hosts": [],
+  "protected_ips": [],
+  "services": [
+    {"unit": "nginx", "label": "Nginx Reverse Proxy", "category": "core"},
+    {"unit": "docker", "label": "Docker Engine", "category": "core"},
+    {"unit": "cron", "label": "Cron Scheduler", "category": "core"},
+    {"unit": "redis-server", "label": "Redis", "category": "optional"},
+    {"unit": "postgresql", "label": "PostgreSQL", "category": "optional"},
+    {"unit": "crowdsec", "label": "CrowdSec IDS", "category": "security"},
+    {"unit": "crowdsec-firewall-bouncer", "label": "CrowdSec Firewall Bouncer", "category": "security"}
+  ],
+  "docker_stacks": [
+    {"match": "postgres", "label": "Database"},
+    {"match": "redis", "label": "Cache"},
+    {"match": "traefik", "label": "Ingress"}
+  ],
+  "local_backup_dirs": [
+    {"id": "var-backups", "label": "System /var/backups", "path": "/var/backups"}
+  ],
+  "backup": {
+    "local_repo": "/var/backups/restic",
+    "remote_repo": "rclone:gdrive:restic",
+    "remote_root": "gdrive:",
+    "remote_cap_gib": 900,
+    "excludes_file": "/etc/restic/excludes.txt",
+    "paths": [
+      "/home",
+      "/opt",
+      "/var/www",
+      "/usr/local",
+      "/etc",
+      "/root",
+      "/var/lib/docker/volumes"
+    ]
+  },
+  "notifications": {
+    "whatsapp_bin": "",
+    "telegram_bin": ""
+  }
+}

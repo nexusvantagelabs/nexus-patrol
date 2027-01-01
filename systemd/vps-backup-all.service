@@ -1,0 +1,10 @@
+[Unit]
+Description=Manual VPS Backup (Local + Google Drive)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/local/sbin/vps-backup.sh
+Nice=19
+IOSchedulingClass=idle

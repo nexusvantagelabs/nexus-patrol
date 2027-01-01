@@ -1,0 +1,10 @@
+[Unit]
+Description=Manual VPS Backup (Google Drive restic only)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/local/sbin/vps-backup-mode gdrive
+Nice=19
+IOSchedulingClass=idle

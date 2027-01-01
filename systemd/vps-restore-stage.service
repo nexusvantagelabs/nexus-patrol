@@ -1,0 +1,10 @@
+[Unit]
+Description=Safe Staged Restic Restore to /var/backups/restore-staging
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/bin/python3 /usr/local/sbin/vps-restore-stage
+Nice=19
+IOSchedulingClass=idle

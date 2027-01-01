@@ -1,0 +1,10 @@
+[Unit]
+Description=Collect non-secret VPS status snapshot (force Google Drive refresh)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/bin/python3 /usr/local/sbin/vps-dashboard-collect --force-remote
+Nice=15
+IOSchedulingClass=idle

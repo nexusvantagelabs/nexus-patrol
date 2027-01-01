@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Allowlisted root helper invoked by unprivileged vps-dashboard via sudoers.
+# Accepts ONLY exact action tokens — never arbitrary commands or paths.
+# Dispatches via static systemd units so every action runs in PID 1's clean
+# mount namespace even while vps-dashboard.service uses ProtectSystem=strict.
+set -euo pipefail
+
+ACTION="${1:-}"
+
+launch_unit() {
+  local unit="$1"
+  if /usr/bin/systemctl is-active --quiet "$unit"; then
+    echo "already_running"
+    return 0
+  fi
+  /usr/bin/systemctl start --no-block "$unit"
+  echo "started:$unit"
+  /usr/bin/systemctl start --no-block vps-dashboard-collect.service >/dev/null 2>&1 || true
+}
+
+case "$ACTION" in
+  collect)
+    exec /usr/bin/systemctl start vps-dashboard-collect.service
+    ;;
+  collect-remote)
+    exec /usr/bin/systemctl start vps-dashboard-collect-remote.service
+    ;;
+  run-backup | run-backup-all)
+    launch_unit "vps-backup-all.service"
+    ;;
+  run-backup-local)
+    launch_unit "vps-backup-local.service"
+    ;;
+  run-backup-gdrive)
+    launch_unit "vps-backup-gdrive.service"
+    ;;
+  run-restore)
+    launch_unit "vps-restore-stage.service"
+    ;;
+  run-update)
+    launch_unit "vps-system-update.service"
+    ;;
+  run-ban)
+    exec /usr/bin/systemctl start vps-crowdsec-ban.service
+    ;;
+  *)
+    echo "Usage: $0 {collect|collect-remote|run-backup|run-backup-local|run-backup-gdrive|run-backup-all|run-restore|run-update|run-ban}" >&2
+    exit 2
+    ;;
+esac

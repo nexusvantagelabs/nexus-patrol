@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Targeted manual backup runner (local or gdrive only) sharing the exact repo,
+# lockfile, excludes, nice/ionice settings, log file, and 900 GiB cap as vps-backup.sh.
+# Leaves /usr/local/sbin/vps-backup.sh untouched.
+set -euo pipefail
+
+MODE="${1:-}"
+export RCLONE_CONFIG="/root/.config/rclone/rclone.conf"
+export RESTIC_PASSWORD_FILE="/root/.config/restic/password"
+
+LOCAL_REPO="/var/backups/restic"
+GDRIVE_REPO="rclone:gdrive:restic"
+EXCLUDES="/etc/restic/excludes.txt"
+LOG_FILE="/var/log/vps-backup.log"
+LOCK_FILE="/run/vps-backup.lock"
+MAX_GDRIVE_BYTES=$((900 * 1024 * 1024 * 1024))
+
+CANDIDATE_PATHS=(
+  /home
+  /opt
+  /var/www
+  /usr/local
+  /etc
+  /root
+  /var/lib/docker/volumes
+)
+
+BACKUP_PATHS=()
+for p in "${CANDIDATE_PATHS[@]}"; do
+  [ -e "$p" ] && BACKUP_PATHS+=("$p")
+done
+
+log() {
+  echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" | tee -a "$LOG_FILE"
+}
+
+if [[ "$MODE" != "local" && "$MODE" != "gdrive" ]]; then
+  echo "Usage: $0 {local|gdrive}" >&2
+  exit 2
+fi
+
+exec 9>"$LOCK_FILE"
+if ! flock -n 9; then
+  log "SKIP: Another backup is already running."
+  exit 0
+fi
+
+RUN_NICE="nice -n 19 ionice -c 3"
+
+if [ "$MODE" = "local" ]; then
+  log "=== Starting VPS backup (LOCAL only) ==="
+  log "Running LOCAL backup -> $LOCAL_REPO"
+  $RUN_NICE restic -r "$LOCAL_REPO" backup \
+    --exclude-file="$EXCLUDES" \
+    --one-file-system \
+    --tag manual-local \
+    "${BACKUP_PATHS[@]}" >> "$LOG_FILE" 2>&1
+  log "LOCAL backup finished."
+  log "=== VPS backup completed ==="
+elif [ "$MODE" = "gdrive" ]; then
+  log "=== Starting VPS backup (GOOGLE DRIVE only) ==="
+  GDRIVE_BYTES=$(rclone size gdrive: --json 2>/dev/null | python3 -c 'import sys,json; print(json.load(sys.stdin).get("bytes", 0))' || echo 0)
+  GDRIVE_GIB=$(awk "BEGIN {printf \"%.1f\", $GDRIVE_BYTES/1024/1024/1024}")
+  log "Current Google Drive backup folder size: ${GDRIVE_GIB} GiB (cap: 900.0 GiB)"
+  if [ "$GDRIVE_BYTES" -ge "$MAX_GDRIVE_BYTES" ]; then
+    log "WARNING: Google Drive backup reached >= 900 GiB cap. Skipping upload!"
+  else
+    log "Running GOOGLE DRIVE backup -> $GDRIVE_REPO"
+    $RUN_NICE restic -r "$GDRIVE_REPO" backup \
+      --exclude-file="$EXCLUDES" \
+      --one-file-system \
+      --tag manual-gdrive \
+      "${BACKUP_PATHS[@]}" >> "$LOG_FILE" 2>&1
+    log "GOOGLE DRIVE backup finished."
+  fi
+  log "=== VPS backup completed ==="
+fi

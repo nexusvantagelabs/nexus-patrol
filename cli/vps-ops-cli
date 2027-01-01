@@ -1,0 +1,340 @@
+#!/usr/bin/env python3
+"""Nexus Patrol Ops CLI — Safe Automation & Incident Response Bridge.
+
+Reads non-secret telemetry from /var/lib/vps-dashboard/status.json + live host stats,
+and provides guardrailed emergency containment (CrowdSec ban/unban, backup trigger)
+and optional Telegram/WhatsApp escalation via configured dispatchers.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ipaddress
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+SNAPSHOT_PATH = Path("/var/lib/vps-dashboard/status.json")
+ACTION_HELPER = Path("/usr/local/sbin/vps-dashboard-action")
+BAN_REQUEST_PATH = Path("/var/lib/vps-dashboard/ban-requests/ban-request.json")
+ALLOWED_DURATIONS = {"4h", "24h", "72h", "168h"}
+
+def _detect_protected_nets() -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+    nets: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = [
+        ipaddress.ip_network("127.0.0.0/8"),
+        ipaddress.ip_network("10.0.0.0/8"),
+        ipaddress.ip_network("172.16.0.0/12"),
+        ipaddress.ip_network("192.168.0.0/16"),
+        ipaddress.ip_network("100.64.0.0/10"),  # Tailscale CGNAT
+        ipaddress.ip_network("169.254.0.0/16"),
+        ipaddress.ip_network("::1/128"),
+        ipaddress.ip_network("fc00::/7"),
+        ipaddress.ip_network("fe80::/10"),
+    ]
+    try:
+        proc = subprocess.run(["ip", "-j", "addr"], capture_output=True, text=True, timeout=3, check=False)
+        if proc.returncode == 0 and proc.stdout.strip():
+            for iface in json.loads(proc.stdout):
+                for info in iface.get("addr_info") or []:
+                    local = str(info.get("local") or "").strip()
+                    if local:
+                        addr = ipaddress.ip_address(local)
+                        suffix = "/32" if addr.version == 4 else "/128"
+                        nets.append(ipaddress.ip_network(f"{addr}{suffix}", strict=False))
+    except Exception:
+        pass
+    return nets
+
+
+PROTECTED_NETS = _detect_protected_nets()
+
+
+def load_snap() -> dict:
+    if not SNAPSHOT_PATH.exists():
+        print(json.dumps({"error": f"Snapshot not found at {SNAPSHOT_PATH}"}))
+        sys.exit(1)
+    return json.loads(SNAPSHOT_PATH.read_text(encoding="utf-8"))
+
+
+def get_owner_recent_ssh_ips(snap: dict) -> set[str]:
+    """Never allow an autonomous AI agent to ban an IP that recently had a valid SSH login."""
+    acc = ((snap.get("security_threats") or {}).get("ssh_auth") or {}).get("recent_accepted") or []
+    return {str(x.get("ip", "")).strip() for x in acc if x.get("ip")}
+
+
+def cmd_status(_args: argparse.Namespace) -> int:
+    snap = load_snap()
+    sec = snap.get("security_threats") or {}
+    cs = sec.get("crowdsec") or {}
+    ssh = sec.get("ssh_auth") or {}
+    wp = sec.get("web_probes") or {}
+    upd = snap.get("system_updates") or {}
+    lr = snap.get("local_restic") or {}
+    gd = snap.get("gdrive_restic") or {}
+    blog = snap.get("backup_log") or {}
+
+    # Lightweight disk/mem check without requiring venv
+    disk_pct = None
+    try:
+        st = shutil.disk_usage("/")
+        disk_pct = round((st.used / st.total) * 100, 1)
+    except Exception:
+        pass
+
+    out = {
+        "generated_at": snap.get("generated_at"),
+        "root_disk_percent": disk_pct,
+        "backups": {
+            "status": blog.get("status"),
+            "running": blog.get("running"),
+            "last_completed_at": blog.get("last_completed_at"),
+            "local_snapshots": lr.get("snapshot_count"),
+            "local_gib": round((lr.get("size_bytes") or 0) / (1024**3), 2),
+            "gdrive_snapshots": gd.get("snapshot_count"),
+            "gdrive_gib": round((gd.get("used_bytes") or 0) / (1024**3), 2),
+            "gdrive_cap_gib": round((gd.get("cap_bytes") or 0) / (1024**3), 1),
+            "private_oauth": gd.get("private_client_id"),
+        },
+        "security": {
+            "crowdsec_active_bans": cs.get("active_ban_count", 0),
+            "crowdsec_recent_alerts": cs.get("alert_count", 0),
+            "fail2ban_active_bans": (sec.get("fail2ban") or {}).get("total_currently_banned", 0),
+            "ssh_port": ssh.get("ssh_port"),
+            "ssh_key_only": ssh.get("password_auth_disabled"),
+            "ssh_failed_24h": ssh.get("failed_last_24h", 0),
+            "ssh_failed_7d": ssh.get("failed_last_7d", 0),
+            "ssh_distributed_clusters": len(ssh.get("distributed_campaigns") or []),
+            "ssh_high_clusters": [
+                {"prefix": c["prefix"], "score": c["score"], "ips": c["ips"]}
+                for c in (ssh.get("distributed_campaigns") or [])
+                if c.get("score", 0) >= 70
+            ],
+            "nginx_exploit_probes": wp.get("total_detected", 0),
+        },
+        "updates": {
+            "total_upgradable": upd.get("total_upgradable", 0),
+            "security_count": upd.get("security_count", 0),
+            "critical_stack_count": upd.get("critical_stack_count", 0),
+            "reboot_required": upd.get("reboot_required", False),
+        },
+        "ssl_min_days": min(
+            (c["days_left"] for c in (snap.get("ssl_certs") or []) if c.get("days_left") is not None),
+            default=None,
+        ),
+    }
+    print(json.dumps(out, indent=2))
+    return 0
+
+
+def cmd_threats(_args: argparse.Namespace) -> int:
+    snap = load_snap()
+    sec = snap.get("security_threats") or {}
+    cs = sec.get("crowdsec") or {}
+    ssh = sec.get("ssh_auth") or {}
+    wp = sec.get("web_probes") or {}
+    out = {
+        "generated_at": snap.get("generated_at"),
+        "owner_protected_ips": sorted(get_owner_recent_ssh_ips(snap)),
+        "crowdsec_active_bans": cs.get("active_bans", [])[:20],
+        "crowdsec_top_scenarios": cs.get("top_scenarios", []),
+        "crowdsec_recent_alerts": cs.get("recent_alerts", [])[:15],
+        "ssh_distributed_campaigns": ssh.get("distributed_campaigns", []),
+        "ssh_cross_subnet_bursts": ssh.get("cross_subnet_bursts", []),
+        "ssh_recent_failed": ssh.get("recent_failed", [])[:20],
+        "nginx_top_probed_paths": wp.get("top_paths", []),
+        "nginx_recent_probes": wp.get("recent", [])[:15],
+    }
+    print(json.dumps(out, indent=2))
+    return 0
+
+
+def cmd_updates(_args: argparse.Namespace) -> int:
+    snap = load_snap()
+    upd = snap.get("system_updates") or {}
+    out = {
+        "checked_at": upd.get("checked_at"),
+        "total_upgradable": upd.get("total_upgradable", 0),
+        "security_count": upd.get("security_count", 0),
+        "critical_stack_count": upd.get("critical_stack_count", 0),
+        "reboot_required": upd.get("reboot_required", False),
+        "packages": upd.get("packages", [])[:30],
+        "cisa_kev_top5": (upd.get("cisa_kev") or [])[:5],
+        "ubuntu_usn_top5": (upd.get("ubuntu_usn") or [])[:5],
+    }
+    print(json.dumps(out, indent=2))
+    return 0
+
+
+def validate_agent_target(raw: str, owner_ips: set[str]) -> str:
+    t = raw.strip()
+    if "/" in t:
+        net = ipaddress.ip_network(t, strict=False)
+        if net.version == 4 and net.prefixlen < 24:
+            raise ValueError("IPv4 subnet ban cannot be broader than /24.")
+        if net.version == 6 and net.prefixlen < 32:
+            raise ValueError("IPv6 subnet ban cannot be broader than /32.")
+        for pnet in PROTECTED_NETS:
+            if pnet.version == net.version and net.overlaps(pnet):
+                raise ValueError(f"Protected/local/Tailscale range refused ({pnet}).")
+        for oip in owner_ips:
+            try:
+                oa = ipaddress.ip_address(oip)
+                if oa.version == net.version and oa in net:
+                    raise ValueError(f"Refused: range overlaps owner's recent SSH IP ({oip}).")
+            except ValueError as exc:
+                if "Refused" in str(exc):
+                    raise
+        return str(net)
+    addr = ipaddress.ip_address(t)
+    for pnet in PROTECTED_NETS:
+        if pnet.version == addr.version and addr in pnet:
+            raise ValueError(f"Protected/local/Tailscale IP refused ({addr}).")
+    if str(addr) in owner_ips:
+        raise ValueError(f"Refused: {addr} is an owner IP with recent accepted SSH login.")
+    return str(addr)
+
+
+def _dispatch_action(action_token: str) -> subprocess.CompletedProcess:
+    if os.geteuid() == 0:
+        cmd = [str(ACTION_HELPER), action_token]
+    else:
+        cmd = ["sudo", "-n", str(ACTION_HELPER), action_token]
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=35, check=False)
+
+
+def cmd_ban(args: argparse.Namespace, action: str) -> int:
+    snap = load_snap()
+    owner_ips = get_owner_recent_ssh_ips(snap) if action == "ban" else set()
+    try:
+        target = validate_agent_target(args.target, owner_ips)
+    except ValueError as exc:
+        print(json.dumps({"ok": False, "error": str(exc)}))
+        return 2
+
+    duration = args.duration if action == "ban" else "24h"
+    if duration not in ALLOWED_DURATIONS:
+        print(json.dumps({"ok": False, "error": f"Duration must be one of {sorted(ALLOWED_DURATIONS)}"}))
+        return 2
+    reason = re.sub(r"[^A-Za-z0-9._-]", "-", (args.reason or "warroom-soc-defense").strip())[:60]
+
+    BAN_REQUEST_PATH.write_text(
+        json.dumps({"action": action, "target": target, "duration": duration, "reason": reason}),
+        encoding="utf-8",
+    )
+    proc = _dispatch_action("run-ban")
+    if proc.returncode != 0:
+        try:
+            BAN_REQUEST_PATH.unlink(missing_ok=True)
+        except Exception:
+            pass
+        print(json.dumps({"ok": False, "error": (proc.stderr or proc.stdout).strip()[:240]}))
+        return 1
+
+    print(json.dumps({
+        "ok": True,
+        "action": action,
+        "target": target,
+        "duration": duration if action == "ban" else None,
+        "reason": reason,
+        "undo_cmd": f"vps-ops-cli unban {target}" if action == "ban" else None,
+    }, indent=2))
+    return 0
+
+
+def cmd_trigger_backup(args: argparse.Namespace) -> int:
+    token_map = {"local": "run-backup-local", "gdrive": "run-backup-gdrive", "all": "run-backup-all"}
+    proc = _dispatch_action(token_map[args.mode])
+    if proc.returncode != 0:
+        print(json.dumps({"ok": False, "error": (proc.stderr or proc.stdout).strip()[:240]}))
+        return 1
+    print(json.dumps({"ok": True, "mode": args.mode, "result": proc.stdout.strip()}))
+    return 0
+
+
+def _detect_dashboard_url() -> str:
+    env_url = os.environ.get("NEXUS_PATROL_URL", "").strip()
+    if env_url:
+        return env_url
+    port = os.environ.get("VPS_DASHBOARD_PORT", "8090")
+    try:
+        proc = subprocess.run(["tailscale", "ip", "-4"], capture_output=True, text=True, timeout=3, check=False)
+        if proc.returncode == 0 and proc.stdout.strip():
+            return f"http://{proc.stdout.strip().splitlines()[0].strip()}:{port}"
+    except Exception:
+        pass
+    return f"http://127.0.0.1:{port}"
+
+
+def cmd_escalate(args: argparse.Namespace) -> int:
+    sev = args.severity.upper()
+    prefix = f"[VPS {sev}] {args.title}"
+    body = f"{prefix}\n\n{args.message}\n\nDashboard: {_detect_dashboard_url()}"
+    channels = ["telegram", "whatsapp"] if args.channel == "both" else [args.channel]
+    results = {}
+    for ch in channels:
+        env_key = "NEXUS_PATROL_TELEGRAM_BIN" if ch == "telegram" else "NEXUS_PATROL_WHATSAPP_BIN"
+        bin_path = os.environ.get(env_key, "").strip()
+        if not bin_path or not Path(bin_path).exists():
+            results[ch] = {"ok": False, "error": f"{env_key} not configured or binary not found"}
+            continue
+        cmd = [bin_path, "--message", body, "--agent", args.agent]
+        if args.room:
+            cmd.extend(["--room", args.room])
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=20, check=False)
+        results[ch] = {"ok": proc.returncode == 0, "output": (proc.stdout or proc.stderr).strip()[:200]}
+    print(json.dumps({"ok": any(v["ok"] for v in results.values()), "channels": results}, indent=2))
+    return 0 if any(v["ok"] for v in results.values()) else 1
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(prog="vps-ops-cli", description="Nexus Patrol Ops CLI — Guarded VPS Telemetry & Response")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("status", help="Compact JSON health, backup, security, and update posture")
+    sub.add_parser("threats", help="Detailed CrowdSec, distributed SSH clusters, and Nginx probes")
+    sub.add_parser("updates", help="Pending APT packages + CISA KEV + Ubuntu USN advisories")
+
+    pb = sub.add_parser("ban", help="Ban an attacking IP or /24-/32 subnet via CrowdSec (anti-lockout guarded)")
+    pb.add_argument("target", help="IPv4, IPv6, or CIDR (/24-/32 IPv4, /32-/128 IPv6)")
+    pb.add_argument("--duration", default="24h", choices=sorted(ALLOWED_DURATIONS))
+    pb.add_argument("--reason", default="warroom-soc-defense")
+
+    pu = sub.add_parser("unban", help="Remove an active CrowdSec ban")
+    pu.add_argument("target", help="IP or CIDR to unban")
+    pu.add_argument("--reason", default="warroom-unban")
+
+    pk = sub.add_parser("trigger-backup", help="Trigger safe manual restic backup")
+    pk.add_argument("mode", choices=["local", "gdrive", "all"])
+
+    pe = sub.add_parser("escalate", help="Send alert to operator via Telegram and/or WhatsApp")
+    pe.add_argument("--channel", default="both", choices=["telegram", "whatsapp", "both"])
+    pe.add_argument("--severity", default="warning", choices=["info", "warning", "critical"])
+    pe.add_argument("--title", required=True)
+    pe.add_argument("--message", required=True)
+    pe.add_argument("--agent", default="VPS-SOC-Agent")
+    pe.add_argument("--room", default="")
+
+    args = p.parse_args()
+    if args.cmd == "status":
+        return cmd_status(args)
+    if args.cmd == "threats":
+        return cmd_threats(args)
+    if args.cmd == "updates":
+        return cmd_updates(args)
+    if args.cmd == "ban":
+        return cmd_ban(args, "ban")
+    if args.cmd == "unban":
+        return cmd_ban(args, "unban")
+    if args.cmd == "trigger-backup":
+        return cmd_trigger_backup(args)
+    if args.cmd == "escalate":
+        return cmd_escalate(args)
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

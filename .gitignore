@@ -1,0 +1,25 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Runtime state & secrets (NEVER commit)
+.auth.json
+.restore-request.json
+.env
+.env.*
+config.json
+config.local.json
+data/
+*.db
+*.db-shm
+*.db-wal
+*.log
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

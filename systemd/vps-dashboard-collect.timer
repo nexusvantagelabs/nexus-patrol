@@ -1,0 +1,10 @@
+[Unit]
+Description=Periodic Nexus Patrol status collector (every 5 minutes)
+
+[Timer]
+OnBootSec=45s
+OnUnitActiveSec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

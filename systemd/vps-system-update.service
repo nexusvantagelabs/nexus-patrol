@@ -1,0 +1,10 @@
+[Unit]
+Description=Safe Non-Interactive APT System Update (Dashboard Triggered)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/local/sbin/vps-system-update
+Nice=15
+IOSchedulingClass=idle

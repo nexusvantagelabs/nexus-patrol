@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""Safe staged restic restore runner (invoked by vps-restore-stage.service).
+
+Strictly restores to /var/backups/restore-staging/<source>-<snapshot>-<ts>/
+Never overwrites live system paths. Uses argv list execution (no shell).
+"""
+
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import re
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+
+REQUEST_FILE = Path(os.environ.get("VPS_DASHBOARD_RESTORE_REQUEST", "/var/lib/vps-dashboard/restore-requests/restore-request.json"))
+STAGING_ROOT = Path("/var/backups/restore-staging")
+LOG_FILE = Path("/var/log/vps-restore.log")
+LOCK_FILE = Path("/run/vps-restore.lock")
+
+LOCAL_REPO = "/var/backups/restic"
+GDRIVE_REPO = "rclone:gdrive:restic"
+RESTIC_PASSWORD_FILE = "/root/.config/restic/password"
+RCLONE_CONFIG = "/root/.config/rclone/rclone.conf"
+
+SNAP_ID_RE = re.compile(r"^(latest|[a-f0-9]{8,64})$")
+
+
+def log(msg: str) -> None:
+    line = f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {msg}"
+    print(line, flush=True)
+    LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    with LOG_FILE.open("a", encoding="utf-8") as fh:
+        fh.write(line + "\n")
+
+
+def validate_include_path(raw: str | None) -> str | None:
+    if raw is None:
+        return None
+    p = raw.strip()
+    if not p:
+        return None
+    if "\x00" in p or "\n" in p or "\r" in p:
+        raise ValueError("Invalid control character in include path.")
+    if not p.startswith("/"):
+        raise ValueError("Include path must start with '/'.")
+    parts = [seg for seg in p.split("/") if seg]
+    if any(seg == ".." for seg in parts):
+        raise ValueError("Include path must not contain '..'.")
+    if len(p) > 512:
+        raise ValueError("Include path is too long.")
+    return p
+
+
+def main() -> int:
+    if not REQUEST_FILE.exists():
+        log("ERROR: No restore request file found.")
+        return 1
+
+    try:
+        data = json.loads(REQUEST_FILE.read_text(encoding="utf-8"))
+    except Exception as exc:
+        log(f"ERROR: Invalid restore request JSON: {exc}")
+        return 1
+    finally:
+        try:
+            REQUEST_FILE.unlink()
+        except OSError:
+            pass
+
+    source = str(data.get("source", "")).strip().lower()
+    snapshot_id = str(data.get("snapshot_id", "")).strip().lower()
+    if source not in ("local", "gdrive"):
+        log(f"ERROR: Invalid source '{source}'. Must be 'local' or 'gdrive'.")
+        return 2
+    if not SNAP_ID_RE.match(snapshot_id):
+        log(f"ERROR: Invalid snapshot ID '{snapshot_id}'.")
+        return 2
+    try:
+        include_path = validate_include_path(data.get("include_path"))
+    except ValueError as exc:
+        log(f"ERROR: {exc}")
+        return 2
+
+    LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
+    with LOCK_FILE.open("w") as lock_fh:
+        try:
+            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            log("SKIP: Another staged restore is already running.")
+            return 0
+
+        repo = LOCAL_REPO if source == "local" else GDRIVE_REPO
+        ts = datetime.now().strftime("%Y%m%d-%H%M%S")
+        short_id = snapshot_id[:8] if snapshot_id != "latest" else "latest"
+        target_dir = STAGING_ROOT / f"{source}-{short_id}-{ts}"
+        target_dir.mkdir(parents=True, exist_ok=True)
+        os.chmod(STAGING_ROOT, 0o755)
+        os.chmod(target_dir, 0o750)
+
+        env = os.environ.copy()
+        env["RESTIC_PASSWORD_FILE"] = RESTIC_PASSWORD_FILE
+        env["RCLONE_CONFIG"] = RCLONE_CONFIG
+
+        cmd = ["nice", "-n", "19", "ionice", "-c", "3", "restic", "-r", repo, "restore", snapshot_id, "--target", str(target_dir)]
+        if include_path:
+            cmd.extend(["--include", include_path])
+
+        log(f"=== Starting STAGED RESTORE ({source}, snapshot={snapshot_id}) ===")
+        log(f"Target staging directory: {target_dir}")
+        if include_path:
+            log(f"Include filter: {include_path}")
+
+        with LOG_FILE.open("a", encoding="utf-8") as log_fh:
+            proc = subprocess.run(cmd, env=env, stdout=log_fh, stderr=subprocess.STDOUT, text=True, check=False)
+
+        if proc.returncode == 0:
+            log(f"STAGED RESTORE finished successfully -> {target_dir}")
+            log("=== Staged restore completed ===")
+            return 0
+
+        log(f"ERROR: restic restore exited with code {proc.returncode}")
+        return proc.returncode
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

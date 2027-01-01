@@ -1,0 +1,10 @@
+[Unit]
+Description=Manual VPS Backup (Local restic only)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/local/sbin/vps-backup-mode local
+Nice=19
+IOSchedulingClass=idle

@@ -1,0 +1,24 @@
+[Unit]
+Description=Nexus Patrol — VPS Operations & Security Console (FastAPI)
+After=network-online.target tailscaled.service docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__APP_USER__
+Group=__APP_GROUP__
+WorkingDirectory=__INSTALL_DIR__
+Environment=PYTHONUNBUFFERED=1
+Environment=VPS_DASHBOARD_PORT=8090
+Environment=VPS_DASHBOARD_SNAPSHOT=/var/lib/vps-dashboard/status.json
+Environment=VPS_DASHBOARD_RESTORE_REQUEST=/var/lib/vps-dashboard/restore-requests/restore-request.json
+ExecStart=__INSTALL_DIR__/.venv/bin/python -m app.runner
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=false
+ProtectSystem=strict
+ReadWritePaths=__INSTALL_DIR__ /var/lib/vps-dashboard/ban-requests /var/lib/vps-dashboard/restore-requests /tmp
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

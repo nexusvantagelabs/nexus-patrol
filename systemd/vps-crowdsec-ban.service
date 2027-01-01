@@ -1,0 +1,8 @@
+[Unit]
+Description=Guarded CrowdSec IP/Subnet Ban or Unban (Dashboard Triggered)
+After=crowdsec.service
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/bin/python3 /usr/local/sbin/vps-crowdsec-ban

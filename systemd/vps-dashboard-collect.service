@@ -1,0 +1,10 @@
+[Unit]
+Description=Collect non-secret VPS backup, GDrive, SSL, and cron snapshot
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/bin/python3 /usr/local/sbin/vps-dashboard-collect
+Nice=15
+IOSchedulingClass=idle

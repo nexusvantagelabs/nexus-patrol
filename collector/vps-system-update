@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Safe non-interactive APT package upgrade runner (invoked by vps-system-update.service).
+# Uses `apt-get upgrade` (never removes packages) and preserves existing config files
+# (--force-confdef --force-confold). Never auto-reboots the VPS.
+set -euo pipefail
+
+LOG_FILE="/var/log/vps-update.log"
+LOCK_FILE="/run/vps-system-update.lock"
+
+log() {
+  echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" | tee -a "$LOG_FILE"
+}
+
+exec 9>"$LOCK_FILE"
+if ! flock -n 9; then
+  log "SKIP: Another system update is already running."
+  exit 0
+fi
+
+export DEBIAN_FRONTEND=noninteractive
+export NEEDRESTART_MODE=a
+
+log "=== Starting safe APT system update ==="
+log "Step 1/2: Running apt-get update..."
+apt-get update >>"$LOG_FILE" 2>&1
+
+log "Step 2/2: Running safe apt-get upgrade (keeping existing configs)..."
+apt-get -y \
+  -o Dpkg::Options::="--force-confdef" \
+  -o Dpkg::Options::="--force-confold" \
+  upgrade >>"$LOG_FILE" 2>&1
+
+if [ -f /var/run/reboot-required ]; then
+  log "NOTICE: A system reboot is recommended to activate updated kernel/libraries."
+fi
+
+log "=== System update completed ==="
+
+# Refresh dashboard snapshot so package counts and reboot status update immediately
+/usr/bin/systemctl start --no-block vps-dashboard-collect.service >/dev/null 2>&1 || true

@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Guarded CrowdSec IP / Subnet ban & unban runner (invoked by vps-crowdsec-ban.service).
+
+Validates strict IP / CIDR bounds (IPv4 >= /24, IPv6 >= /32), blocks self-lockout
+on loopback/private/Tailscale/host IPs, and runs cscli via argv list (no shell).
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import json
+import os
+import re
+import subprocess
+from datetime import datetime
+from pathlib import Path
+
+REQUEST_FILE = Path("/var/lib/vps-dashboard/ban-requests/ban-request.json")
+SNAPSHOT_FILE = Path("/var/lib/vps-dashboard/status.json")
+LOG_FILE = Path("/var/log/vps-ban.log")
+ALLOWED_DURATIONS = {"4h", "24h", "72h", "168h"}
+REASON_RE = re.compile(r"^[A-Za-z0-9._-]{1,60}$")
+
+
+def _detect_host_nets() -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+    nets: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = [
+        ipaddress.ip_network("127.0.0.0/8"),
+        ipaddress.ip_network("10.0.0.0/8"),
+        ipaddress.ip_network("172.16.0.0/12"),
+        ipaddress.ip_network("192.168.0.0/16"),
+        ipaddress.ip_network("100.64.0.0/10"),  # Tailscale CGNAT
+        ipaddress.ip_network("169.254.0.0/16"),
+        ipaddress.ip_network("::1/128"),
+        ipaddress.ip_network("fc00::/7"),
+        ipaddress.ip_network("fe80::/10"),
+    ]
+    try:
+        proc = subprocess.run(["ip", "-j", "addr"], capture_output=True, text=True, timeout=3, check=False)
+        if proc.returncode == 0 and proc.stdout.strip():
+            for iface in json.loads(proc.stdout):
+                for info in iface.get("addr_info") or []:
+                    local = str(info.get("local") or "").strip()
+                    if local:
+                        addr = ipaddress.ip_address(local)
+                        suffix = "/32" if addr.version == 4 else "/128"
+                        nets.append(ipaddress.ip_network(f"{addr}{suffix}", strict=False))
+    except Exception:
+        pass
+    extra = os.environ.get("NEXUS_PATROL_PROTECTED_IPS", "").strip()
+    for item in (x.strip() for x in extra.split(",") if x.strip()):
+        try:
+            nets.append(ipaddress.ip_network(item, strict=False))
+        except ValueError:
+            pass
+    return nets
+
+
+PROTECTED_NETS = _detect_host_nets()
+
+
+def log(msg: str) -> None:
+    line = f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {msg}"
+    print(line, flush=True)
+    LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    with LOG_FILE.open("a", encoding="utf-8") as fh:
+        fh.write(line + "\n")
+
+
+def load_owner_recent_ssh_ips() -> set[str]:
+    """Never allow banning an IP with a recent accepted SSH login by the owner."""
+    if not SNAPSHOT_FILE.exists():
+        return set()
+    try:
+        snap = json.loads(SNAPSHOT_FILE.read_text(encoding="utf-8"))
+        acc = ((snap.get("security_threats") or {}).get("ssh_auth") or {}).get("recent_accepted") or []
+        return {str(x.get("ip", "")).strip() for x in acc if x.get("ip")}
+    except Exception:
+        return set()
+
+
+def validate_target(raw: str, client_ip: str = "", owner_ips: set[str] | None = None) -> tuple[str, bool]:
+    """Return (normalized_target, is_range) or raise ValueError."""
+    owner_ips = owner_ips or set()
+    t = raw.strip()
+    if not t:
+        raise ValueError("Target IP or CIDR is required.")
+    if "/" in t:
+        net = ipaddress.ip_network(t, strict=False)
+        if net.version == 4 and net.prefixlen < 24:
+            raise ValueError("IPv4 subnet ban cannot be broader than /24.")
+        if net.version == 6 and net.prefixlen < 32:
+            raise ValueError("IPv6 subnet ban cannot be broader than /32.")
+        for pnet in PROTECTED_NETS:
+            if pnet.version == net.version and net.overlaps(pnet):
+                raise ValueError(f"Refusing to ban protected/local/Tailscale range overlapping {pnet}.")
+        for oip in owner_ips:
+            try:
+                oa = ipaddress.ip_address(oip)
+                if oa.version == net.version and oa in net:
+                    raise ValueError(f"Refusing to ban range overlapping owner SSH IP ({oip}).")
+            except ValueError as exc:
+                if "Refusing" in str(exc):
+                    raise
+        if client_ip:
+            try:
+                c_addr = ipaddress.ip_address(client_ip)
+                if c_addr.version == net.version and c_addr in net:
+                    raise ValueError("Refusing to ban your own active client IP.")
+            except ValueError as exc:
+                if "Refusing" in str(exc):
+                    raise
+        return str(net), True
+    else:
+        addr = ipaddress.ip_address(t)
+        for pnet in PROTECTED_NETS:
+            if pnet.version == addr.version and addr in pnet:
+                raise ValueError(f"Refusing to ban protected/local/Tailscale IP ({addr}).")
+        if str(addr) in owner_ips:
+            raise ValueError(f"Refusing to ban owner SSH IP ({addr}).")
+        if client_ip:
+            try:
+                if ipaddress.ip_address(client_ip) == addr:
+                    raise ValueError("Refusing to ban your own active client IP.")
+            except ValueError as exc:
+                if "Refusing" in str(exc):
+                    raise
+        return str(addr), False
+
+
+def main() -> int:
+    if not REQUEST_FILE.exists():
+        log("ERROR: No ban request file found.")
+        return 1
+
+    try:
+        data = json.loads(REQUEST_FILE.read_text(encoding="utf-8"))
+    except Exception as exc:
+        log(f"ERROR: Invalid ban request JSON: {exc}")
+        return 1
+    finally:
+        try:
+            REQUEST_FILE.unlink()
+        except OSError:
+            pass
+
+    action = str(data.get("action", "ban")).strip().lower()
+    if action not in ("ban", "unban"):
+        log(f"ERROR: Invalid action '{action}'.")
+        return 2
+
+    duration = str(data.get("duration", "24h")).strip()
+    if action == "ban" and duration not in ALLOWED_DURATIONS:
+        log(f"ERROR: Invalid duration '{duration}'.")
+        return 2
+
+    reason = str(data.get("reason", "dashboard-manual-ban")).strip()
+    if not REASON_RE.match(reason):
+        reason = "dashboard-manual-ban"
+
+    owner_ips = load_owner_recent_ssh_ips() if action == "ban" else set()
+    try:
+        target, is_range = validate_target(str(data.get("target", "")), str(data.get("client_ip", "")), owner_ips)
+    except ValueError as exc:
+        log(f"REJECTED: {exc}")
+        return 2
+
+    flag = "--range" if is_range else "--ip"
+    if action == "ban":
+        cmd = ["/usr/bin/cscli", "decisions", "add", flag, target, "--duration", duration, "--reason", reason]
+    else:
+        cmd = ["/usr/bin/cscli", "decisions", "delete", flag, target]
+
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=15, check=False)
+    if proc.returncode == 0:
+        log(f"OK ({action}): {target} duration={duration if action == 'ban' else '-'} reason={reason}")
+        subprocess.run(["/usr/bin/systemctl", "start", "vps-dashboard-collect.service"], check=False, timeout=25)
+        return 0
+
+    err = (proc.stderr or proc.stdout).strip()[:240]
+    log(f"ERROR ({action} {target}): {err}")
+    return proc.returncode
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
