@@ -12,7 +12,7 @@
 
 **Sleep better knowing your VPS is watched, hardened, backed up off-site, and recoverable without overwriting live files.**
 
-[Try the 60s Demo](#-try-it-in-60-seconds-no-root-required) · [Threat Landscape](#-the-ai-era-threat-landscape) · [Nexus Desk OS War Room](#-companion-to-nexus-desk-os--the-vps-patrol-war-room) · [3-2-1 Backups](#-why-you-cant-rely-only-on-your-vps-providers-backups) · [Screenshots](#-tour-the-console) · [Creator Kit](docs/CREATOR_KIT.md)
+[Try the 60s Demo](#-try-it-in-60-seconds-no-root-required) · [Install Guide](docs/INSTALL_GUIDE.md) · [Google Drive Setup](docs/GDRIVE_SETUP.md) · [Threat Landscape](#-the-ai-era-threat-landscape) · [Nexus Desk OS War Room](#-companion-to-nexus-desk-os--the-vps-patrol-war-room) · [Screenshots](#-tour-the-console) · [Creator Kit](docs/CREATOR_KIT.md)
 
 </div>
 
@@ -128,6 +128,8 @@ Monitors your `rclone`-backed off-site `restic` vault with hard quota safety cap
 
 ![Nexus Patrol Google Drive Vault](docs/screenshots/backup-gdrive.png)
 
+> 📘 **Step-by-step setup:** Follow **[Google Drive Off-Site Backup Setup (`docs/GDRIVE_SETUP.md`)](docs/GDRIVE_SETUP.md)** to create your own private Google Cloud OAuth `client_id`, configure `rclone` + `restic`, schedule daily backups, and test a safe staged restore.
+
 ### Safe Staged Recovery & Live Logs (Zero Live Overwrites)
 Every restore extracts strictly into `/var/backups/restore-staging/<source>-<id>-<ts>/` with optional `--include` path filtering so you can diff, inspect, and copy back only what you need — **zero accidental nuking of production.**
 
@@ -177,6 +179,12 @@ Reset or rotate the admin password anytime:
 ```bash
 .venv/bin/python -m app.auth
 ```
+
+### Documentation & Guides
+
+* **[Full Installation & Setup Guide (`docs/INSTALL_GUIDE.md`)](docs/INSTALL_GUIDE.md)** — prerequisites, Tailscale, CrowdSec, local Restic init, Nexus Desk OS War Room wiring, and day-2 commands.
+* **[Google Drive Off-Site Backup Guide (`docs/GDRIVE_SETUP.md`)](docs/GDRIVE_SETUP.md)** — private Google Cloud OAuth `client_id`, `rclone` + `restic`, daily cron + retention prune, bare-metal rebuild, and S3/B2 alternatives.
+* **[Security Architecture & Threat Model (`SECURITY.md`)](SECURITY.md)** — least-privilege design, anti-lockout guards, and vulnerability reporting.
 
 ### Optional Integrations (Gracefully Skipped If Missing)
 * **Tailscale** — automatic private Tailnet binding
