@@ -199,7 +199,7 @@ Reset or rotate the admin password anytime:
 * **Tailscale** — automatic private Tailnet binding
 * **Docker** — container fleet grouping & health status
 * **CrowdSec / Fail2Ban** — live bans, alert logs & guarded containment
-* **Restic + Rclone** — dual-tier local & off-site backups + staged restores
+* **Restic + Rclone** — dual-tier local & off-site backups + staged restores, with independent **Backup Policy** cards (schedule + hourly/daily/weekly/monthly retention per vault)
 * **Nginx** — web exploit probe detection
 
 ---

@@ -200,6 +200,38 @@ def parse_backup_config() -> dict:
         except Exception:
             pass
 
+    pol = Path("/etc/vps-backup/policy.conf")
+    if pol.exists():
+        try:
+            kv = {}
+            for ln in pol.read_text(encoding="utf-8").splitlines():
+                if "=" in ln and not ln.lstrip().startswith("#"):
+                    k, v = ln.split("=", 1)
+                    kv[k.strip()] = v.strip()
+
+            def _fmt_ret(prefix: str) -> str:
+                kh = int(kv.get(f"{prefix}_KEEP_HOURLY", kv.get("KEEP_HOURLY", 0)) or 0)
+                kd = int(kv.get(f"{prefix}_KEEP_DAILY", kv.get("KEEP_DAILY", 7)) or 7)
+                kw = int(kv.get(f"{prefix}_KEEP_WEEKLY", kv.get("KEEP_WEEKLY", 4)) or 4)
+                km = int(kv.get(f"{prefix}_KEEP_MONTHLY", kv.get("KEEP_MONTHLY", 6)) or 6)
+                parts = []
+                if kh > 0:
+                    parts.append(f"{kh}h")
+                parts.append(f"{kd}d")
+                if kw > 0:
+                    parts.append(f"{kw}w")
+                if km > 0:
+                    parts.append(f"{km}m")
+                return " / ".join(parts)
+
+            loc_r = _fmt_ret("LOCAL")
+            gd_r = _fmt_ret("GDRIVE")
+            cfg["retention_local"] = loc_r
+            cfg["retention_gdrive"] = gd_r
+            cfg["retention"] = f"{loc_r} (pruned Sun)" if loc_r == gd_r else f"Local {loc_r} · Cloud {gd_r} (Sun)"
+        except Exception:
+            pass
+
     cfg["next_run"] = compute_next_run(cfg["schedule"])
     return cfg
 

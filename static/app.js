@@ -45,6 +45,9 @@
     pendingRestoreSource: "local",
     pendingBan: { action: "ban", target: "", reason: "dashboard-manual-ban" },
     bannerTab: null,
+    policy: null,
+    policyDirty: { local: false, gdrive: false },
+    pendingPolicyTarget: "local",
     bannerTimer: null,
     timer: null,
     handbookRendered: false,
@@ -1290,6 +1293,115 @@
       : '<tr class="empty-row"><td colspan="5">System packages are up to date for this filter.</td></tr>';
   }
 
+
+  // ==================== BACKUP POLICY (SPLIT LOCAL & CLOUD) ====================
+  const FREQ_RUNS = { daily: 1, twice_daily: 2, every_6h: 4, every_4h: 6 };
+  const POLICY_PRESETS = {
+    local: { frequency: "every_6h", start: "03:00", keep_hourly: 12, keep_daily: 7, keep_weekly: 2, keep_monthly: 0 },
+    gdrive: { frequency: "daily", start: "03:15", keep_hourly: 0, keep_daily: 7, keep_weekly: 4, keep_monthly: 12 },
+  };
+  const pad2 = (n) => String(n).padStart(2, "0");
+
+  function policyFormValues(target) {
+    const [hh, mm] = ($(`pol-${target}-start`).value || "03:00").split(":").map((x) => parseInt(x, 10));
+    const num = (id, d) => { const v = parseInt($(id).value, 10); return Number.isNaN(v) ? d : v; };
+    return {
+      target,
+      frequency: $(`pol-${target}-frequency`).value,
+      start_hour: Number.isNaN(hh) ? 3 : hh,
+      minute: Number.isNaN(mm) ? 0 : mm,
+      keep_hourly: num(`pol-${target}-keep-hourly`, 0),
+      keep_daily: num(`pol-${target}-keep-daily`, 7),
+      keep_weekly: num(`pol-${target}-keep-weekly`, 4),
+      keep_monthly: num(`pol-${target}-keep-monthly`, 6),
+    };
+  }
+
+  function policyRunTimes(v) {
+    const runs = FREQ_RUNS[v.frequency] || 1;
+    const step = 24 / runs;
+    const hours = [...new Set(Array.from({ length: runs }, (_, i) => (v.start_hour + i * step) % 24))].sort((a, b) => a - b);
+    return hours.map((h) => `${pad2(h)}:${pad2(v.minute)}`);
+  }
+
+  function policyRangeError(v) {
+    if (v.keep_daily < 1 || v.keep_daily > 60) return "Daily must be 1–60.";
+    if (v.keep_hourly < 0 || v.keep_hourly > 48) return "Hourly must be 0–48.";
+    if (v.keep_weekly < 0 || v.keep_weekly > 26) return "Weekly must be 0–26.";
+    if (v.keep_monthly < 0 || v.keep_monthly > 36) return "Monthly must be 0–36.";
+    return "";
+  }
+
+  function updatePolicyPreview(target) {
+    const v = policyFormValues(target);
+    const times = policyRunTimes(v);
+    let hint = `Runs at <strong>${esc(times.join(" · "))}</strong> every day (server time).`;
+
+    if (state.policy) {
+      const otherKey = target === "local" ? "gdrive" : "local";
+      const otherLabel = otherKey === "local" ? "Local" : "Cloud";
+      const otherPol = state.policy[otherKey];
+      if (otherPol) {
+        const otherTimes = (otherPol.hours || []).map((h) => `${pad2(h)}:${pad2(otherPol.minute)}`);
+        const exactSame = times.length === otherTimes.length && times.every((t, i) => t === otherTimes[i]);
+        const partialOverlap = !exactSame && times.some((t) => otherTimes.includes(t));
+        if (exactSame) {
+          hint += ` <span class="muted">(Same schedule as ${otherLabel} — runs Local first, then Cloud.)</span>`;
+        } else if (partialOverlap) {
+          hint += ` <span style="color:var(--warn)">(Shares a start minute with ${otherLabel}; consider offsetting by ~15m to avoid lock skips.)</span>`;
+        }
+      }
+    }
+    $(`pol-${target}-runs-preview`).innerHTML = hint;
+
+    const err = policyRangeError(v);
+    const sum = v.keep_hourly + v.keep_daily + v.keep_weekly + v.keep_monthly;
+    const upperBound = Math.max(1, sum - 1);
+    $(`pol-${target}-keep-preview`).innerHTML = err
+      ? `<span style="color:var(--err)">${esc(err)}</span>`
+      : `Raw sum: <strong>${sum}</strong> (typically fewer after Sunday prune because overlapping rules share snapshots; max ~${upperBound} post-prune).`;
+
+    const cur = state.policy ? state.policy[target] : null;
+    const changed = !cur || v.frequency !== cur.frequency || v.start_hour !== cur.start_hour || v.minute !== cur.minute
+      || v.keep_hourly !== cur.keep_hourly || v.keep_daily !== cur.keep_daily
+      || v.keep_weekly !== cur.keep_weekly || v.keep_monthly !== cur.keep_monthly;
+    state.policyDirty[target] = changed;
+    $(`btn-save-policy-${target}`).disabled = !changed || Boolean(err);
+  }
+
+  function renderPolicyVault(target, pol, sameSchedule) {
+    if (!pol) return;
+    const pill = $(`pol-${target}-next-pill`);
+    if (pill) pill.textContent = pol.next_run ? `Next: ${fmtRelFuture(pol.next_run)}` : "Next: —";
+    const badge = $(`pol-${target}-mode-badge`);
+    if (badge) {
+      badge.textContent = sameSchedule ? "Synced Schedule" : "Independent";
+      badge.className = `badge ${sameSchedule ? "badge-info" : "badge-ok"}`;
+    }
+    if (state.policyDirty[target]) {
+      updatePolicyPreview(target);
+      return;
+    }
+    const freq = pol.frequency === "custom" ? "daily" : pol.frequency;
+    $(`pol-${target}-frequency`).value = freq;
+    $(`pol-${target}-start`).value = `${pad2(pol.start_hour)}:${pad2(pol.minute)}`;
+    $(`pol-${target}-keep-hourly`).value = pol.keep_hourly;
+    $(`pol-${target}-keep-daily`).value = pol.keep_daily;
+    $(`pol-${target}-keep-weekly`).value = pol.keep_weekly;
+    $(`pol-${target}-keep-monthly`).value = pol.keep_monthly;
+    updatePolicyPreview(target);
+  }
+
+  function renderPolicy(data) {
+    state.policy = data;
+    renderPolicyVault("local", data.local, data.same_schedule);
+    renderPolicyVault("gdrive", data.gdrive, data.same_schedule);
+  }
+
+  async function loadPolicy() {
+    try { renderPolicy(await fetchJson("/api/backup-policy")); } catch {}
+  }
+
   // ==================== HANDBOOK ====================
   function ensureHandbookVisuals() {
     if (state.handbookRendered) return;
@@ -1366,6 +1478,7 @@
         const [b, ov] = await Promise.all([fetchJson("/api/backups"), fetchJson("/api/overview")]);
         renderBackups(b);
         updateChrome(ov);
+        if (tab !== "recovery") loadPolicy();
       } else if (tab === "alerts") {
         const [al, ov] = await Promise.all([fetchJson("/api/alerts"), fetchJson("/api/overview")]);
         renderAlerts(al);
@@ -1661,6 +1774,65 @@
         body: JSON.stringify({ confirm: true, action, target, duration, reason }),
       });
       setBanner(res.message || "CrowdSec updated.", "ok");
+      await loadTabData();
+    } catch (err) {
+      setBanner(err.message, "error");
+    }
+  });
+
+  // Split Backup Policy form wiring (Local & Cloud)
+  const policyDialog = $("policy-confirm-dialog");
+  for (const target of ["local", "gdrive"]) {
+    ["frequency", "start", "keep-hourly", "keep-daily", "keep-weekly", "keep-monthly"].forEach((field) => {
+      const el = $(`pol-${target}-${field}`);
+      if (!el) return;
+      el.addEventListener("input", () => updatePolicyPreview(target));
+      el.addEventListener("change", () => updatePolicyPreview(target));
+    });
+    const saveBtn = $(`btn-save-policy-${target}`);
+    if (saveBtn) {
+      saveBtn.addEventListener("click", () => {
+        state.pendingPolicyTarget = target;
+        const v = policyFormValues(target);
+        const label = target === "local" ? "Local Vault" : "Cloud Vault";
+        const sum = v.keep_hourly + v.keep_daily + v.keep_weekly + v.keep_monthly;
+        $("policy-dialog-title").textContent = `Apply ${label} Policy?`;
+        $("policy-dialog-body").textContent = `${label} will run at ${policyRunTimes(v).join(", ")} (server time) and keep ${v.keep_hourly} hourly / ${v.keep_daily} daily / ${v.keep_weekly} weekly / ${v.keep_monthly} monthly (raw sum ${sum}; actual post-prune count is lower due to overlap). The other vault's settings will NOT be changed.`;
+        policyDialog.showModal();
+      });
+    }
+  }
+  document.querySelectorAll("[data-pol-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = btn.dataset.polPreset;
+      const pre = POLICY_PRESETS[target];
+      if (!pre) return;
+      $(`pol-${target}-frequency`).value = pre.frequency;
+      $(`pol-${target}-start`).value = pre.start;
+      $(`pol-${target}-keep-hourly`).value = pre.keep_hourly;
+      $(`pol-${target}-keep-daily`).value = pre.keep_daily;
+      $(`pol-${target}-keep-weekly`).value = pre.keep_weekly;
+      $(`pol-${target}-keep-monthly`).value = pre.keep_monthly;
+      updatePolicyPreview(target);
+    });
+  });
+  policyDialog.addEventListener("close", async () => {
+    const action = policyDialog.returnValue;
+    policyDialog.returnValue = "";
+    if (action !== "run") return;
+    const target = state.pendingPolicyTarget || "local";
+    const v = policyFormValues(target);
+    setBanner(`Applying ${target === "local" ? "Local" : "Cloud"} backup policy…`, "info");
+    try {
+      const res = await fetchJson("/api/actions/backup-policy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm: true, ...v }),
+      });
+      state.policyDirty[target] = false;
+      setBanner(res.message || "Backup policy saved.", "ok");
+      if (res.policy) renderPolicy(res.policy);
+      else await loadPolicy();
       await loadTabData();
     } catch (err) {
       setBanner(err.message, "error");

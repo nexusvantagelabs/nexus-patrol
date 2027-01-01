@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Root helper: validates a dashboard split backup policy request and applies it.
+
+Reads /var/lib/vps-dashboard/ban-requests/policy-request.json (shared dropbox),
+strictly validates every field, merges with existing /etc/vps-backup/policy.conf
+so updating Local never clobbers Cloud (and vice versa), then atomically writes:
+  - /etc/vps-backup/policy.conf      (LOCAL_* and GDRIVE_* schedule & retention)
+  - /etc/cron.d/vps-backup           (combined `all` line if same schedule, else split)
+Never accepts free-form commands or paths.
+"""
+import json
+import os
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+REQUEST = Path("/var/lib/vps-dashboard/ban-requests/policy-request.json")
+POLICY_DIR = Path("/etc/vps-backup")
+POLICY_FILE = POLICY_DIR / "policy.conf"
+CRON_FILE = Path("/etc/cron.d/vps-backup")
+
+LIMITS = {
+    "keep_hourly": (0, 48),
+    "keep_daily": (1, 60),
+    "keep_weekly": (0, 26),
+    "keep_monthly": (0, 36),
+}
+
+DEFAULT_VAULT = {
+    "hours": [3],
+    "minute": 0,
+    "keep_hourly": 0,
+    "keep_daily": 7,
+    "keep_weekly": 4,
+    "keep_monthly": 6,
+}
+
+
+def fail(msg: str) -> None:
+    print(f"ERROR: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def atomic_write(path: Path, text: str, mode: int) -> None:
+    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        os.chmod(tmp, mode)
+        os.chown(tmp, 0, 0)
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except FileNotFoundError:
+            pass
+        raise
+
+
+def validate_vault(obj: dict, label: str) -> dict:
+    if not isinstance(obj, dict):
+        fail(f"{label} policy must be an object")
+    hours = obj.get("hours")
+    if not isinstance(hours, list) or not (1 <= len(hours) <= 8):
+        fail(f"{label} hours must be a list of 1-8 run hours")
+    clean_hours = set()
+    for h in hours:
+        if isinstance(h, bool) or not isinstance(h, int) or not (0 <= h <= 23):
+            fail(f"{label} hour must be an integer 0-23")
+        clean_hours.add(h)
+    minute = obj.get("minute")
+    if isinstance(minute, bool) or not isinstance(minute, int) or not (0 <= minute <= 59):
+        fail(f"{label} minute must be an integer 0-59")
+    out = {"hours": sorted(clean_hours), "minute": minute}
+    for key, (lo, hi) in LIMITS.items():
+        v = obj.get(key)
+        if isinstance(v, bool) or not isinstance(v, int) or not (lo <= v <= hi):
+            fail(f"{label} {key} must be an integer {lo}-{hi}")
+        out[key] = v
+    return out
+
+
+def load_existing() -> dict:
+    state = {"local": dict(DEFAULT_VAULT), "gdrive": dict(DEFAULT_VAULT)}
+    if not POLICY_FILE.exists():
+        return state
+    kv = {}
+    for ln in POLICY_FILE.read_text(encoding="utf-8", errors="replace").splitlines():
+        if "=" in ln and not ln.lstrip().startswith("#"):
+            k, v = ln.split("=", 1)
+            kv[k.strip()] = v.strip()
+
+    def parse_hours(raw: str, fallback: list[int]) -> list[int]:
+        try:
+            hs = sorted({int(x) for x in raw.split(",") if x.strip().isdigit() and 0 <= int(x) <= 23})
+            return hs or fallback
+        except Exception:
+            return fallback
+
+    def parse_int(key: str, fallback: int) -> int:
+        v = kv.get(key, "")
+        return int(v) if v.isdigit() else fallback
+
+    # Legacy single-policy fallback first
+    legacy_h = parse_hours(kv.get("SCHEDULE_HOURS", ""), [3])
+    legacy_m = parse_int("SCHEDULE_MINUTE", 0)
+    for vault, prefix in (("local", "LOCAL"), ("gdrive", "GDRIVE")):
+        state[vault] = {
+            "hours": parse_hours(kv.get(f"{prefix}_SCHEDULE_HOURS", ""), legacy_h),
+            "minute": parse_int(f"{prefix}_SCHEDULE_MINUTE", legacy_m),
+            "keep_hourly": parse_int(f"{prefix}_KEEP_HOURLY", parse_int("KEEP_HOURLY", 0)),
+            "keep_daily": parse_int(f"{prefix}_KEEP_DAILY", parse_int("KEEP_DAILY", 7)),
+            "keep_weekly": parse_int(f"{prefix}_KEEP_WEEKLY", parse_int("KEEP_WEEKLY", 4)),
+            "keep_monthly": parse_int(f"{prefix}_KEEP_MONTHLY", parse_int("KEEP_MONTHLY", 6)),
+        }
+    return state
+
+
+def main() -> None:
+    if os.geteuid() != 0:
+        fail("must run as root")
+    if not REQUEST.exists():
+        fail("no policy request found")
+    try:
+        req = json.loads(REQUEST.read_text(encoding="utf-8"))
+    except Exception:
+        fail("policy request is not valid JSON")
+    finally:
+        try:
+            REQUEST.unlink()
+        except FileNotFoundError:
+            pass
+
+    target = req.get("target")
+    current = load_existing()
+
+    if target in ("local", "gdrive"):
+        current[target] = validate_vault(req, target)
+    elif target == "both":
+        v = validate_vault(req, "both")
+        current["local"] = dict(v)
+        current["gdrive"] = dict(v)
+    else:
+        fail("target must be local, gdrive, or both")
+
+    loc = current["local"]
+    gd = current["gdrive"]
+
+    POLICY_DIR.mkdir(mode=0o755, exist_ok=True)
+    policy_text = (
+        "# Managed by Nexus Patrol (vps-backup-policy). Do not edit by hand.\n"
+        f"LOCAL_SCHEDULE_HOURS={','.join(str(h) for h in loc['hours'])}\n"
+        f"LOCAL_SCHEDULE_MINUTE={loc['minute']}\n"
+        f"LOCAL_KEEP_HOURLY={loc['keep_hourly']}\n"
+        f"LOCAL_KEEP_DAILY={loc['keep_daily']}\n"
+        f"LOCAL_KEEP_WEEKLY={loc['keep_weekly']}\n"
+        f"LOCAL_KEEP_MONTHLY={loc['keep_monthly']}\n"
+        f"GDRIVE_SCHEDULE_HOURS={','.join(str(h) for h in gd['hours'])}\n"
+        f"GDRIVE_SCHEDULE_MINUTE={gd['minute']}\n"
+        f"GDRIVE_KEEP_HOURLY={gd['keep_hourly']}\n"
+        f"GDRIVE_KEEP_DAILY={gd['keep_daily']}\n"
+        f"GDRIVE_KEEP_WEEKLY={gd['keep_weekly']}\n"
+        f"GDRIVE_KEEP_MONTHLY={gd['keep_monthly']}\n"
+    )
+    atomic_write(POLICY_FILE, policy_text, 0o644)
+
+    loc_h = ",".join(str(h) for h in loc["hours"])
+    gd_h = ",".join(str(h) for h in gd["hours"])
+    lines = [
+        "# VPS backup (local + encrypted off-site). Managed by Nexus Patrol policy cards.",
+        "SHELL=/bin/bash",
+        "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+    ]
+    if loc["hours"] == gd["hours"] and loc["minute"] == gd["minute"]:
+        # Single combined run guarantees Local runs first, then Cloud immediately after (no lock skip).
+        lines.append(f"{loc['minute']} {loc_h} * * * root /usr/local/sbin/vps-backup.sh all")
+    else:
+        lines.append(f"{loc['minute']} {loc_h} * * * root /usr/local/sbin/vps-backup.sh local")
+        lines.append(f"{gd['minute']} {gd_h} * * * root /usr/local/sbin/vps-backup.sh gdrive")
+
+    cron_text = "\n".join(lines) + "\n"
+    for ln in lines[3:]:
+        assert re.match(r"^\d+ [\d,]+ \* \* \* root /usr/local/sbin/vps-backup\.sh (all|local|gdrive)$", ln)
+    atomic_write(CRON_FILE, cron_text, 0o644)
+    print(f"applied:target={target} local={loc_h}@{loc['minute']} gdrive={gd_h}@{gd['minute']}")
+
+
+if __name__ == "__main__":
+    main()

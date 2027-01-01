@@ -582,6 +582,51 @@
             </article>
           </div>
 
+          <section class="panel" id="backup-policy-panel-local">
+            <div class="panel-head">
+              <div>
+                <div class="panel-title-row">
+                  <h2>Local Backup Policy</h2>
+                  <span class="panel-count-pill mono" id="pol-local-next-pill" title="Next scheduled run">Next: &mdash;</span>
+                  <span class="badge" id="pol-local-mode-badge">Independent</span>
+                </div>
+                <p class="panel-desc">Fast on-disk rollback schedule &amp; retention for <strong>Local Vault only</strong>. Manual buttons are never affected.</p>
+              </div>
+              <div class="toolbar">
+                <button type="button" class="btn btn-sm btn-secondary" data-pol-preset="local" title="Every 6h · keep 12 hourly / 7 daily / 2 weekly">Use Recommended</button>
+                <button type="button" class="btn btn-sm btn-primary" id="btn-save-policy-local" data-pol-save="local" disabled>Save Policy</button>
+              </div>
+            </div>
+            <form id="policy-form-local" class="policy-grid" autocomplete="off">
+              <div class="policy-group">
+                <h3 class="policy-group-title">How often</h3>
+                <label class="field-label" for="pol-local-frequency">Frequency</label>
+                <select id="pol-local-frequency" class="select-input field-full">
+                  <option value="daily">Once a day</option>
+                  <option value="twice_daily">Twice a day (every 12h)</option>
+                  <option value="every_6h">4&times; a day (every 6h)</option>
+                  <option value="every_4h">6&times; a day (every 4h)</option>
+                </select>
+                <label class="field-label" for="pol-local-start">First run at (server time)</label>
+                <input type="time" id="pol-local-start" class="search-input field-full mono" value="03:00" required />
+                <p class="policy-hint" id="pol-local-runs-preview">&mdash;</p>
+              </div>
+              <div class="policy-group">
+                <h3 class="policy-group-title">How many snapshots to keep</h3>
+                <div class="policy-keeps">
+                  <label><span class="field-label">Hourly</span><input type="number" id="pol-local-keep-hourly" class="search-input mono" min="0" max="48" value="0" /></label>
+                  <label><span class="field-label">Daily</span><input type="number" id="pol-local-keep-daily" class="search-input mono" min="1" max="60" value="7" /></label>
+                  <label><span class="field-label">Weekly</span><input type="number" id="pol-local-keep-weekly" class="search-input mono" min="0" max="26" value="4" /></label>
+                  <label><span class="field-label">Monthly</span><input type="number" id="pol-local-keep-monthly" class="search-input mono" min="0" max="36" value="6" /></label>
+                </div>
+                <p class="policy-hint" id="pol-local-keep-preview">&mdash;</p>
+              </div>
+            </form>
+            <p class="dialog-note" style="margin:0.65rem 0 0;" id="pol-local-note">
+              Old snapshots are pruned automatically every <strong>Sunday</strong>. Overlapping buckets share the same newest snapshot, so the actual count after pruning is usually lower than the raw sum.
+            </p>
+          </section>
+
           <section class="panel">
             <div class="panel-head">
               <div>
@@ -718,6 +763,51 @@
               <button type="button" class="btn btn-sm btn-secondary" id="btn-refresh-gdrive">Refresh Cloud</button>
             </div>
             <div id="gd-quota-graphic"></div>
+          </section>
+
+          <section class="panel" id="backup-policy-panel-gdrive">
+            <div class="panel-head">
+              <div>
+                <div class="panel-title-row">
+                  <h2>Cloud Backup Policy</h2>
+                  <span class="panel-count-pill mono" id="pol-gdrive-next-pill" title="Next scheduled run">Next: &mdash;</span>
+                  <span class="badge" id="pol-gdrive-mode-badge">Independent</span>
+                </div>
+                <p class="panel-desc">Off-site disaster recovery schedule &amp; retention for <strong>Cloud Vault only</strong>. Upload cap is set in <code>config.json</code>.</p>
+              </div>
+              <div class="toolbar">
+                <button type="button" class="btn btn-sm btn-secondary" data-pol-preset="gdrive" title="Once daily at 03:15 · keep 7 daily / 4 weekly / 12 monthly">Use Recommended</button>
+                <button type="button" class="btn btn-sm btn-primary" id="btn-save-policy-gdrive" data-pol-save="gdrive" disabled>Save Policy</button>
+              </div>
+            </div>
+            <form id="policy-form-gdrive" class="policy-grid" autocomplete="off">
+              <div class="policy-group">
+                <h3 class="policy-group-title">How often</h3>
+                <label class="field-label" for="pol-gdrive-frequency">Frequency</label>
+                <select id="pol-gdrive-frequency" class="select-input field-full">
+                  <option value="daily">Once a day</option>
+                  <option value="twice_daily">Twice a day (every 12h)</option>
+                  <option value="every_6h">4&times; a day (every 6h)</option>
+                  <option value="every_4h">6&times; a day (every 4h)</option>
+                </select>
+                <label class="field-label" for="pol-gdrive-start">First run at (server time)</label>
+                <input type="time" id="pol-gdrive-start" class="search-input field-full mono" value="03:00" required />
+                <p class="policy-hint" id="pol-gdrive-runs-preview">&mdash;</p>
+              </div>
+              <div class="policy-group">
+                <h3 class="policy-group-title">How many snapshots to keep</h3>
+                <div class="policy-keeps">
+                  <label><span class="field-label">Hourly</span><input type="number" id="pol-gdrive-keep-hourly" class="search-input mono" min="0" max="48" value="0" /></label>
+                  <label><span class="field-label">Daily</span><input type="number" id="pol-gdrive-keep-daily" class="search-input mono" min="1" max="60" value="7" /></label>
+                  <label><span class="field-label">Weekly</span><input type="number" id="pol-gdrive-keep-weekly" class="search-input mono" min="0" max="26" value="4" /></label>
+                  <label><span class="field-label">Monthly</span><input type="number" id="pol-gdrive-keep-monthly" class="search-input mono" min="0" max="36" value="6" /></label>
+                </div>
+                <p class="policy-hint" id="pol-gdrive-keep-preview">&mdash;</p>
+              </div>
+            </form>
+            <p class="dialog-note" style="margin:0.65rem 0 0;" id="pol-gdrive-note">
+              Old snapshots are pruned automatically every <strong>Sunday</strong>. Overlapping buckets share the same newest snapshot, so the actual count after pruning is usually lower than the raw sum.
+            </p>
           </section>
 
           <section class="panel">
@@ -1735,6 +1825,20 @@
         <button type="button" id="ban-cancel-btn" class="btn btn-secondary" autofocus>Cancel</button>
         <button type="submit" class="btn btn-danger" id="ban-confirm-btn">Ban Now</button>
       </div>
+    </form>
+  </dialog>
+
+  <!-- Native Modal Dialog: Confirm Backup Policy -->
+  <dialog id="policy-confirm-dialog" closedby="any" aria-labelledby="policy-dialog-title">
+    <h1 id="policy-dialog-title">Apply New Backup Policy?</h1>
+    <p class="dialog-body" id="policy-dialog-body"></p>
+    <div class="advice-pros-cons" style="margin-block:0.65rem 0.9rem;">
+      <div class="pc-box pc-pro"><strong>Pros</strong><span>More frequent runs shrink the amount of data you could lose; longer retention gives more rollback points.</span></div>
+      <div class="pc-box pc-con"><strong>Cons &amp; Risk</strong><span>More runs use more upload bandwidth and vault space. Lowering retention permanently deletes older snapshots at the next Sunday prune.</span></div>
+    </div>
+    <form method="dialog" class="dialog-actions">
+      <button type="submit" value="cancel" class="btn btn-secondary" autofocus>Cancel</button>
+      <button type="submit" value="run" class="btn btn-primary">Apply Policy</button>
     </form>
   </dialog>
 

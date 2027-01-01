@@ -1,0 +1,7 @@
+[Unit]
+Description=Apply validated VPS backup schedule & retention policy (Dashboard Triggered)
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/bin/python3 /usr/local/sbin/vps-backup-policy

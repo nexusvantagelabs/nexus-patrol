@@ -14,10 +14,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
+from app.cron_utils import compute_next_run, describe_schedule
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .advisor import build_threat_advice, enrich_alert_advice, enrich_package_risks
 from .auth import (
@@ -67,6 +68,9 @@ SNAPSHOT_PATH = Path(os.environ.get("VPS_DASHBOARD_SNAPSHOT", "/var/lib/vps-dash
 ACTION_HELPER = Path("/usr/local/sbin/vps-dashboard-action")
 RESTORE_REQUEST_PATH = Path(os.environ.get("VPS_DASHBOARD_RESTORE_REQUEST", "/var/lib/vps-dashboard/restore-requests/restore-request.json"))
 BAN_REQUEST_PATH = Path("/var/lib/vps-dashboard/ban-requests/ban-request.json")
+POLICY_REQUEST_PATH = Path("/var/lib/vps-dashboard/ban-requests/policy-request.json")
+POLICY_FILE = Path("/etc/vps-backup/policy.conf")
+BACKUP_CRON_FILE = Path("/etc/cron.d/vps-backup")
 SNAP_ID_RE = re.compile(r"^(latest|[a-f0-9]{8,64})$")
 PROTECTED_BAN_NETS = get_protected_networks()
 
@@ -265,6 +269,114 @@ class BanRequest(BaseModel):
     target: str
     duration: Literal["4h", "24h", "72h", "168h"] = "24h"
     reason: str = "dashboard-manual-ban"
+
+
+class BackupPolicyRequest(BaseModel):
+    confirm: bool = False
+    target: Literal["local", "gdrive", "both"] = "local"
+    frequency: Literal["daily", "twice_daily", "every_6h", "every_4h"] = "daily"
+    start_hour: int = Field(3, ge=0, le=23)
+    minute: int = Field(0, ge=0, le=59)
+    keep_hourly: int = Field(0, ge=0, le=48)
+    keep_daily: int = Field(7, ge=1, le=60)
+    keep_weekly: int = Field(4, ge=0, le=26)
+    keep_monthly: int = Field(6, ge=0, le=36)
+
+
+FREQ_RUNS = {"daily": 1, "twice_daily": 2, "every_6h": 4, "every_4h": 6}
+
+
+def _enrich_vault_policy(pol: dict) -> dict:
+    hours = sorted({int(h) for h in (pol.get("hours") or [3]) if 0 <= int(h) <= 23}) or [3]
+    minute = int(pol.get("minute", 0))
+    n = len(hours)
+    sched_str = f"{minute} {','.join(str(h) for h in hours)} * * *"
+    pol["hours"] = hours
+    pol["minute"] = minute
+    pol["frequency"] = {1: "daily", 2: "twice_daily", 4: "every_6h", 6: "every_4h"}.get(n, "custom")
+    pol["start_hour"] = hours[0]
+    pol["schedule"] = sched_str
+    pol["schedule_human"] = describe_schedule(sched_str)
+    pol["next_run"] = compute_next_run(sched_str)
+    pol["max_snapshots_estimate"] = (
+        int(pol["keep_hourly"]) + int(pol["keep_daily"]) + int(pol["keep_weekly"]) + int(pol["keep_monthly"])
+    )
+    return pol
+
+
+def read_backup_policy() -> dict:
+    base = {
+        "hours": [3], "minute": 0,
+        "keep_hourly": 0, "keep_daily": 7, "keep_weekly": 4, "keep_monthly": 6,
+    }
+    local = dict(base)
+    gdrive = dict(base)
+    source = "defaults"
+
+    try:
+        for ln in BACKUP_CRON_FILE.read_text(encoding="utf-8").splitlines():
+            ln = ln.strip()
+            if not ln or ln.startswith("#") or "vps-backup.sh" not in ln:
+                continue
+            f = ln.split()
+            if len(f) < 7:
+                continue
+            mm = int(f[0]) if f[0].isdigit() else 0
+            hs = sorted({int(h) for h in f[1].split(",") if h.isdigit()}) or [3]
+            arg = f[-1] if f[-1] in ("local", "gdrive", "all") else "all"
+            if arg in ("local", "all"):
+                local["hours"], local["minute"] = hs, mm
+            if arg in ("gdrive", "all"):
+                gdrive["hours"], gdrive["minute"] = hs, mm
+            source = "cron"
+    except Exception:
+        pass
+
+    try:
+        kv = {}
+        for ln in POLICY_FILE.read_text(encoding="utf-8").splitlines():
+            if "=" in ln and not ln.lstrip().startswith("#"):
+                k, v = ln.split("=", 1)
+                kv[k.strip()] = v.strip()
+
+        def _parse_h(raw: str, fb: list[int]) -> list[int]:
+            hs = sorted({int(x) for x in raw.split(",") if x.strip().isdigit() and 0 <= int(x) <= 23})
+            return hs or fb
+
+        def _parse_i(key: str, fb: int) -> int:
+            return int(kv[key]) if kv.get(key, "").isdigit() else fb
+
+        legacy_h = _parse_h(kv.get("SCHEDULE_HOURS", ""), local["hours"])
+        legacy_m = _parse_i("SCHEDULE_MINUTE", local["minute"])
+
+        local = {
+            "hours": _parse_h(kv.get("LOCAL_SCHEDULE_HOURS", ""), legacy_h),
+            "minute": _parse_i("LOCAL_SCHEDULE_MINUTE", legacy_m),
+            "keep_hourly": _parse_i("LOCAL_KEEP_HOURLY", _parse_i("KEEP_HOURLY", 0)),
+            "keep_daily": _parse_i("LOCAL_KEEP_DAILY", _parse_i("KEEP_DAILY", 7)),
+            "keep_weekly": _parse_i("LOCAL_KEEP_WEEKLY", _parse_i("KEEP_WEEKLY", 4)),
+            "keep_monthly": _parse_i("LOCAL_KEEP_MONTHLY", _parse_i("KEEP_MONTHLY", 6)),
+        }
+        gdrive = {
+            "hours": _parse_h(kv.get("GDRIVE_SCHEDULE_HOURS", ""), legacy_h),
+            "minute": _parse_i("GDRIVE_SCHEDULE_MINUTE", legacy_m),
+            "keep_hourly": _parse_i("GDRIVE_KEEP_HOURLY", _parse_i("KEEP_HOURLY", 0)),
+            "keep_daily": _parse_i("GDRIVE_KEEP_DAILY", _parse_i("KEEP_DAILY", 7)),
+            "keep_weekly": _parse_i("GDRIVE_KEEP_WEEKLY", _parse_i("KEEP_WEEKLY", 4)),
+            "keep_monthly": _parse_i("GDRIVE_KEEP_MONTHLY", _parse_i("KEEP_MONTHLY", 6)),
+        }
+        source = "policy.conf"
+    except Exception:
+        pass
+
+    local = _enrich_vault_policy(local)
+    gdrive = _enrich_vault_policy(gdrive)
+    return {
+        "local": local,
+        "gdrive": gdrive,
+        "same_schedule": local["hours"] == gdrive["hours"] and local["minute"] == gdrive["minute"],
+        "source": source,
+    }
 
 
 class LoginRequest(BaseModel):
@@ -630,6 +742,55 @@ def api_action_ban(payload: BanRequest, request: Request, _user: str = Depends(r
         _action_state["last_action_at"] = datetime.now(timezone.utc).isoformat()
         _action_state["last_action_message"] = msg
     return {"status": "completed", "action": payload.action, "target": norm_target, "message": msg}
+
+
+@app.get("/api/backup-policy")
+def api_backup_policy(_user: str = Depends(require_auth)):
+    return read_backup_policy()
+
+
+@app.post("/api/actions/backup-policy")
+def api_action_backup_policy(payload: BackupPolicyRequest, _user: str = Depends(require_auth)):
+    if not payload.confirm:
+        raise HTTPException(status_code=400, detail="Explicit confirmation required.")
+    if DEMO_MODE:
+        return {"status": "completed", "message": "Demo mode: simulated backup policy save (nothing was written).", "policy": read_backup_policy()}
+    if not ACTION_HELPER.exists():
+        raise HTTPException(status_code=503, detail="Action helper not installed.")
+    runs = FREQ_RUNS[payload.frequency]
+    step = 24 // runs
+    hours = sorted({(payload.start_hour + i * step) % 24 for i in range(runs)})
+    POLICY_REQUEST_PATH.write_text(
+        json.dumps({
+            "target": payload.target,
+            "hours": hours,
+            "minute": payload.minute,
+            "keep_hourly": payload.keep_hourly,
+            "keep_daily": payload.keep_daily,
+            "keep_weekly": payload.keep_weekly,
+            "keep_monthly": payload.keep_monthly,
+        }),
+        encoding="utf-8",
+    )
+    proc = subprocess.run(
+        ["sudo", "-n", str(ACTION_HELPER), "run-policy"],
+        capture_output=True, text=True, timeout=35, check=False,
+    )
+    if proc.returncode != 0:
+        try:
+            POLICY_REQUEST_PATH.unlink(missing_ok=True)
+        except Exception:
+            pass
+        detail = (proc.stderr or proc.stdout).strip()[:200]
+        raise HTTPException(status_code=500, detail=detail or "Applying backup policy failed.")
+    subprocess.run(["sudo", "-n", str(ACTION_HELPER), "collect"], capture_output=True, timeout=40, check=False)
+    hh = ", ".join(f"{h:02d}:{payload.minute:02d}" for h in hours)
+    label = {"local": "Local Vault", "gdrive": "Cloud Vault", "both": "Both vaults"}[payload.target]
+    msg = f"{label} policy saved: runs at {hh} · keep {payload.keep_hourly}h/{payload.keep_daily}d/{payload.keep_weekly}w/{payload.keep_monthly}m."
+    with _action_lock:
+        _action_state["last_action_at"] = datetime.now(timezone.utc).isoformat()
+        _action_state["last_action_message"] = msg
+    return {"status": "completed", "message": msg, "policy": read_backup_policy()}
 
 
 @app.get("/api/vps")

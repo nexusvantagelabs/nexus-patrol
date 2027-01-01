@@ -58,13 +58,15 @@ install -o root -g root -m 0700 "$INSTALL_DIR/collector/vps-backup-mode" /usr/lo
 install -o root -g root -m 0700 "$INSTALL_DIR/collector/vps-restore-stage" /usr/local/sbin/vps-restore-stage
 install -o root -g root -m 0700 "$INSTALL_DIR/collector/vps-system-update" /usr/local/sbin/vps-system-update
 install -o root -g root -m 0700 "$INSTALL_DIR/collector/vps-crowdsec-ban" /usr/local/sbin/vps-crowdsec-ban
+install -o root -g root -m 0700 "$INSTALL_DIR/collector/vps-backup-policy" /usr/local/sbin/vps-backup-policy
+install -o root -g root -m 0755 "$INSTALL_DIR/collector/vps-backup.sh" /usr/local/sbin/vps-backup.sh
 install -o root -g root -m 0755 "$INSTALL_DIR/cli/vps-ops-cli" /usr/local/bin/vps-ops-cli
 
 echo "=== [4/7] Installing narrow sudoers rule for allowlisted actions ==="
 SUDOERS_TMP=$(mktemp)
 cat >"$SUDOERS_TMP" <<EOF
 # Allow unprivileged Nexus Patrol user to invoke ONLY allowlisted non-arbitrary actions.
-${APP_USER} ALL=(root) NOPASSWD: /usr/local/sbin/vps-dashboard-action collect, /usr/local/sbin/vps-dashboard-action collect-remote, /usr/local/sbin/vps-dashboard-action run-backup, /usr/local/sbin/vps-dashboard-action run-backup-local, /usr/local/sbin/vps-dashboard-action run-backup-gdrive, /usr/local/sbin/vps-dashboard-action run-backup-all, /usr/local/sbin/vps-dashboard-action run-restore, /usr/local/sbin/vps-dashboard-action run-update, /usr/local/sbin/vps-dashboard-action run-ban
+${APP_USER} ALL=(root) NOPASSWD: /usr/local/sbin/vps-dashboard-action collect, /usr/local/sbin/vps-dashboard-action collect-remote, /usr/local/sbin/vps-dashboard-action run-backup, /usr/local/sbin/vps-dashboard-action run-backup-local, /usr/local/sbin/vps-dashboard-action run-backup-gdrive, /usr/local/sbin/vps-dashboard-action run-backup-all, /usr/local/sbin/vps-dashboard-action run-restore, /usr/local/sbin/vps-dashboard-action run-update, /usr/local/sbin/vps-dashboard-action run-ban, /usr/local/sbin/vps-dashboard-action run-policy
 EOF
 if [ -n "$SHARED_BAN_GROUP" ]; then
   echo "%${SHARED_BAN_GROUP} ALL=(root) NOPASSWD: /usr/local/sbin/vps-dashboard-action run-ban" >>"$SUDOERS_TMP"
@@ -83,7 +85,8 @@ for unit in \
   vps-backup-all.service \
   vps-restore-stage.service \
   vps-system-update.service \
-  vps-crowdsec-ban.service
+  vps-crowdsec-ban.service \
+  vps-backup-policy.service
 do
   install -o root -g root -m 0644 "$INSTALL_DIR/systemd/$unit" "/etc/systemd/system/$unit"
 done

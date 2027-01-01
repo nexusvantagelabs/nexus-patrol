@@ -25,11 +25,11 @@ jobs:
 
       - name: Python syntax check
         run: |
-          python -m py_compile app/*.py collector/collect_status.py collector/vps-crowdsec-ban collector/vps-restore-stage cli/vps-ops-cli
+          python -m py_compile app/*.py collector/collect_status.py collector/vps-crowdsec-ban collector/vps-restore-stage collector/vps-backup-policy cli/vps-ops-cli
 
       - name: Shell script syntax check
         run: |
-          bash -n install.sh scripts/privacy-audit.sh collector/vps-dashboard-action collector/vps-backup-mode collector/vps-system-update
+          bash -n install.sh scripts/privacy-audit.sh collector/vps-dashboard-action collector/vps-backup-mode collector/vps-backup.sh collector/vps-system-update
 
       - name: Demo mode import & API smoke test
         env:

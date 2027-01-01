@@ -117,19 +117,32 @@ If you use Google Drive, create your own Google Cloud Desktop OAuth `client_id` 
 
 ---
 
-## Automated Daily Backups + Retention Pruning
+## Automated Backups + Retention (Backup Policy cards)
 
-Create `/etc/cron.d/vps-backup` (adjust the remote repo string to match your `config.json`):
+`sudo bash install.sh` installs `/usr/local/sbin/vps-backup.sh` (reads your `config.json` repos, paths and quota cap) and a root-owned helper that writes the schedule.
+
+Open **Local Vault** or **Cloud Vault** in Nexus Patrol and use the **Backup Policy** card on each tab to set, **independently per vault**:
+
+| Setting | Options | Typical use |
+|---|---|---|
+| Frequency | once / twice / 4x / 6x per day | Local: frequent (every 6h). Cloud: once a day |
+| First run | any time (server time) | Offset Cloud by ~15 min from Local if schedules differ |
+| Retention | hourly / daily / weekly / monthly counts | Local: short and dense. Cloud: longer history |
+
+Click **Use Recommended** to pre-fill a sensible preset, then **Save Policy**. The helper validates every value and writes `/etc/vps-backup/policy.conf` plus `/etc/cron.d/vps-backup`:
+
+* Same schedule for both vaults: one `vps-backup.sh all` line (Local first, then off-site).
+* Different schedules: separate `vps-backup.sh local` and `vps-backup.sh remote` lines.
+* Retention is applied by `restic forget --prune` every **Sunday**, so snapshot counts can temporarily exceed your limits until then.
+* A restic "exit 3" (snapshot saved, but a live file such as a SQLite `-wal` vanished mid-scan) is logged as a warning and never cancels the off-site upload.
+
+Prefer managing cron by hand? Skip the cards and write your own `/etc/cron.d/vps-backup`:
 
 ```bash
-sudo tee /etc/cron.d/vps-backup >/dev/null <<'EOF'
-# Daily 03:00 local + off-site Restic backups
-0 3 * * * root /usr/local/sbin/vps-backup-mode local && /usr/local/sbin/vps-backup-mode remote
-
-# Weekly Sunday 05:00 retention prune (7 daily, 4 weekly, 6 monthly) + 5% integrity check
-0 5 * * 0 root RCLONE_CONFIG=/root/.config/rclone/rclone.conf RESTIC_PASSWORD_FILE=/root/.config/restic/password sh -c 'restic -r /var/backups/restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune && restic -r rclone:gdrive:restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune && restic -r rclone:gdrive:restic check --read-data-subset=5%' >> /var/log/vps-backup.log 2>&1
-EOF
+echo '0 3 * * * root /usr/local/sbin/vps-backup.sh all' | sudo tee /etc/cron.d/vps-backup
 ```
+
+Optional weekly 5% integrity check of your off-site repo: `restic -r <your-remote-repo> check --read-data-subset=5%`.
 
 ---
 

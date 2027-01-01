@@ -74,14 +74,25 @@ fi
 
 RUN_NICE="nice -n 19 ionice -c 3"
 
+# restic exit 3 = snapshot saved but some files vanished mid-scan (live SQLite WAL, temp files): not a failure.
+restic_backup() {
+  local repo="$1" tag="$2" rc=0
+  $RUN_NICE restic -r "$repo" backup \
+    --exclude-file="$EXCLUDES" \
+    --one-file-system \
+    --tag "$tag" \
+    "${BACKUP_PATHS[@]}" >> "$LOG_FILE" 2>&1 || rc=$?
+  if [ "$rc" -eq 3 ]; then
+    log "WARNING: snapshot saved, but some files vanished/unreadable during scan (restic exit 3)."
+    return 0
+  fi
+  return "$rc"
+}
+
 if [ "$MODE" = "local" ]; then
   log "=== Starting VPS backup (LOCAL only) ==="
   log "Running LOCAL backup -> $LOCAL_REPO"
-  $RUN_NICE restic -r "$LOCAL_REPO" backup \
-    --exclude-file="$EXCLUDES" \
-    --one-file-system \
-    --tag manual-local \
-    "${BACKUP_PATHS[@]}" >> "$LOG_FILE" 2>&1
+  restic_backup "$LOCAL_REPO" manual-local
   log "LOCAL backup finished."
   log "=== VPS backup completed ==="
 else
@@ -93,11 +104,7 @@ else
     log "WARNING: Off-site backup reached >= ${CAP_GIB} GiB cap. Skipping upload!"
   else
     log "Running OFF-SITE backup -> $REMOTE_REPO"
-    $RUN_NICE restic -r "$REMOTE_REPO" backup \
-      --exclude-file="$EXCLUDES" \
-      --one-file-system \
-      --tag manual-remote \
-      "${BACKUP_PATHS[@]}" >> "$LOG_FILE" 2>&1
+    restic_backup "$REMOTE_REPO" manual-remote
     log "OFF-SITE backup finished."
   fi
   log "=== VPS backup completed ==="

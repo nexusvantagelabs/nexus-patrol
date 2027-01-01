@@ -43,8 +43,11 @@ case "$ACTION" in
   run-ban)
     exec /usr/bin/systemctl start vps-crowdsec-ban.service
     ;;
+  run-policy)
+    exec /usr/bin/systemctl start vps-backup-policy.service
+    ;;
   *)
-    echo "Usage: $0 {collect|collect-remote|run-backup|run-backup-local|run-backup-gdrive|run-backup-all|run-restore|run-update|run-ban}" >&2
+    echo "Usage: $0 {collect|collect-remote|run-backup|run-backup-local|run-backup-gdrive|run-backup-all|run-restore|run-update|run-ban|run-policy}" >&2
     exit 2
     ;;
 esac
